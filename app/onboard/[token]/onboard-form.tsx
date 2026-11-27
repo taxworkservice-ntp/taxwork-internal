@@ -4,13 +4,11 @@ import { useRef, useState } from "react";
 import type { FirmBranding } from "@/lib/branding";
 import type { IntakeSubmission } from "@/lib/intake";
 import EvidenceSheet, { type EvidenceData } from "@/components/evidence-sheet";
+import ExampleDialog, { type ExampleTab } from "./example-dialog";
 import {
   INTAKE_TIMELINE_NOTE,
   INTAKE_MIN_SHAREHOLDERS,
   INTAKE_MAX_SHAREHOLDERS,
-  ID_FRONT_EXAMPLE_URL,
-  ID_BACK_EXAMPLE_URL,
-  HOUSE_REG_EXAMPLE_URL,
   hasCompleteShareholderDocs,
   shareholderIdDocs,
 } from "@/lib/intake-shared";
@@ -153,58 +151,6 @@ function UploadBox({
   );
 }
 
-function ExamplePreview({
-  src,
-  alt,
-  caption,
-}: {
-  src: string;
-  alt: string;
-  caption: string;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
-      >
-        <span>ดูตัวอย่าง{caption}</span>
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          className={`transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden="true"
-        >
-          <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div className="border-t border-neutral-100 p-2">
-          <a href={src} target="_blank" rel="noopener noreferrer" className="block">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={src}
-              alt={alt}
-              className="mx-auto max-h-72 max-w-full w-auto rounded object-contain"
-              loading="lazy"
-            />
-          </a>
-          <p className="mt-1 text-center text-xs text-neutral-600">
-            แตะที่รูปเพื่อดูขนาดเต็ม
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function SignaturePad({ onChange }: { onChange: (dataUrl: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -330,6 +276,7 @@ export default function OnboardForm({
   const [error, setError] = useState("");
   const [ref, setRef] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+  const [exampleTab, setExampleTab] = useState<ExampleTab | null>(null);
 
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
   const setSh = (key: string, patch: Partial<Sh>) =>
@@ -594,18 +541,19 @@ export default function OnboardForm({
             </li>
           </ol>
 
-          <div id="doc-examples" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-            <p className="text-sm font-medium text-neutral-800">ตัวอย่างเอกสารที่ต้องเตรียม</p>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
-              แตะเพื่อเปิดดู — บัตรประชาชนต้องมีทั้งด้านหน้าและด้านหลัง
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setExampleTab("front")}
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
+            >
+              <span>ดูตัวอย่างเอกสารที่ต้องเตรียม</span>
+              <span className="text-neutral-400">→</span>
+            </button>
+            <p className="text-[13px] leading-relaxed text-neutral-600">
+              บัตรประชาชนต้องมีทั้งด้านหน้าและด้านหลัง — แตะเพื่อเปิดดูตัวอย่าง
             </p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <ExamplePreview src={ID_FRONT_EXAMPLE_URL} alt="ตัวอย่างบัตรประชาชนด้านหน้า" caption="บัตรประชาชนด้านหน้า" />
-              <ExamplePreview src={ID_BACK_EXAMPLE_URL} alt="ตัวอย่างบัตรประชาชนด้านหลัง" caption="บัตรประชาชนด้านหลัง" />
-              <div className="sm:col-span-2">
-                <ExamplePreview src={HOUSE_REG_EXAMPLE_URL} alt="ตัวอย่างสำเนาทะเบียนบ้าน" caption="ทะเบียนบ้าน" />
-              </div>
-            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -710,9 +658,14 @@ export default function OnboardForm({
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-600">
             <span>ใช้ยืนยันตัวตน DBD (อย่างน้อย {INTAKE_MIN_SHAREHOLDERS} ท่าน)</span>
-            <a href="#doc-examples" className="font-medium text-blue-700 hover:underline">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setExampleTab("front")}
+              className="font-medium text-blue-700 hover:underline"
+            >
               ดูตัวอย่างเอกสาร →
-            </a>
+            </button>
           </div>
           {shs.map((s, i) => (
             <div key={s.key} className="space-y-3 rounded-lg border border-neutral-200 p-3">
@@ -739,9 +692,14 @@ export default function OnboardForm({
                   <span className="text-sm font-medium text-neutral-800">
                     บัตรประชาชน (ด้านหน้า + ด้านหลัง) <span className="text-red-500">*</span>
                   </span>
-                  <a href="#doc-examples" className="text-[13px] font-medium text-blue-700 hover:underline">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setExampleTab("front")}
+                    className="text-[13px] font-medium text-blue-700 hover:underline"
+                  >
                     ดูตัวอย่าง →
-                  </a>
+                  </button>
                 </div>
                 <p className="rounded bg-blue-50 px-2.5 py-2 text-[13px] font-medium leading-relaxed text-blue-800">
                   ต้องแนบ 2 ด้าน — ทั้งด้านหน้าและด้านหลัง (บัตรต้องยังไม่หมดอายุ)
@@ -770,9 +728,14 @@ export default function OnboardForm({
                   <span className="text-sm font-medium text-neutral-800">
                     สำเนาทะเบียนบ้าน <span className="text-red-500">*</span>
                   </span>
-                  <a href="#doc-examples" className="text-[13px] font-medium text-blue-700 hover:underline">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setExampleTab("house")}
+                    className="text-[13px] font-medium text-blue-700 hover:underline"
+                  >
                     ดูตัวอย่าง →
-                  </a>
+                  </button>
                 </div>
                 <Hint>แนบหน้าที่มีชื่อผู้ถือหุ้น (และหน้ารายการบุคคลในบ้าน ถ้ามี)</Hint>
                 <UploadBox
@@ -843,6 +806,12 @@ export default function OnboardForm({
           </button>
         </div>
       </div>
+
+      <ExampleDialog
+        open={exampleTab !== null}
+        initialTab={exampleTab ?? "front"}
+        onClose={() => setExampleTab(null)}
+      />
     </main>
   );
 }
