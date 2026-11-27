@@ -151,25 +151,38 @@ function UploadBox({
   required,
   hint,
   uploadedName,
+  path,
+  previewHref,
   busy,
   accept,
   onPick,
+  onRemove,
 }: {
   label: string;
   required?: boolean;
   hint?: React.ReactNode;
   uploadedName: string;
+  path: string;
+  previewHref: string;
   busy: boolean;
   accept: string;
   onPick: (file: File) => void;
+  onRemove: () => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const formats = accept.includes("pdf") ? "JPG / PNG / WebP / PDF" : "JPG / PNG / WebP";
+  const hasFile = Boolean(path);
+  const isImage = /\.(png|jpe?g|webp)$/i.test(path || uploadedName);
   return (
     <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-3">
       <div className="flex items-center gap-2">
-        <button type="button" className="btn shrink-0 px-3 py-2.5 text-sm sm:py-2" onClick={() => ref.current?.click()} disabled={busy}>
-          {busy ? "กำลังอัปโหลด…" : "แนบไฟล์"}
+        <button
+          type="button"
+          className="btn shrink-0 px-3 py-2.5 text-sm sm:py-2"
+          onClick={() => ref.current?.click()}
+          disabled={busy}
+        >
+          {busy ? "กำลังอัปโหลด…" : hasFile ? "เปลี่ยนไฟล์" : "แนบไฟล์"}
         </button>
         <span className="text-sm font-medium text-neutral-800">
           {label} {required && <span className="text-red-500">*</span>}
@@ -187,8 +200,51 @@ function UploadBox({
         }}
       />
       {hint && <Hint>{hint}</Hint>}
-      {uploadedName ? (
-        <p className="mt-1 text-[13px] font-medium text-emerald-700">✓ {uploadedName}</p>
+      {hasFile ? (
+        <div className="mt-2 flex items-center gap-3 rounded-lg border border-neutral-200 bg-white p-2">
+          {isImage ? (
+            <a href={previewHref} target="_blank" rel="noopener noreferrer" className="shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewHref}
+                alt={uploadedName || label}
+                className="h-14 w-20 rounded border border-neutral-200 object-cover"
+                loading="lazy"
+              />
+            </a>
+          ) : (
+            <a
+              href={previewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-600"
+            >
+              PDF
+            </a>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-medium text-neutral-800" title={uploadedName}>
+              {uploadedName || "แนบไฟล์แล้ว"}
+            </p>
+            <a
+              href={previewHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[13px] font-medium text-blue-700 hover:underline"
+            >
+              เปิดดูไฟล์
+            </a>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm("ลบไฟล์นี้ออก?")) onRemove();
+            }}
+            className="shrink-0 text-[13px] font-medium text-red-600 hover:underline"
+          >
+            ลบ
+          </button>
+        </div>
       ) : (
         <p className="mt-1 text-xs text-neutral-500">{formats} · สูงสุด 10 MB</p>
       )}
@@ -540,13 +596,38 @@ export default function OnboardForm({
     return data.path;
   }
 
+  function fileHref(path: string): string {
+    if (!path) return "";
+    return `/api/onboard/${encodeURIComponent(token)}/file?path=${encodeURIComponent(path)}`;
+  }
+
+  async function deleteStoredFile(path: string): Promise<void> {
+    if (!path) return;
+    try {
+      await fetch(`/api/onboard/${encodeURIComponent(token)}/file`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+    } catch {
+      // Best-effort cleanup; the form no longer references this file.
+    }
+  }
+
   async function pick(kind: string, file: File) {
+    const previous =
+      kind === "company_house"
+        ? companyHouse.path
+        : kind === "company_map"
+          ? companyMap.path
+          : "";
     setUploading(kind);
     setError("");
     try {
       const path = await upload(kind, file, file.name, mimeFor(file));
       if (kind === "company_house") setCompanyHouse({ path, name: file.name });
       else if (kind === "company_map") setCompanyMap({ path, name: file.name });
+      if (previous && previous !== path) void deleteStoredFile(previous);
     } catch (e) {
       setError(e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ");
     } finally {
@@ -555,6 +636,12 @@ export default function OnboardForm({
   }
 
   async function pickShFile(sh: Sh, side: "front" | "back" | "house", file: File) {
+    const previous =
+      side === "front"
+        ? sh.idCardFrontPath
+        : side === "back"
+          ? sh.idCardBackPath
+          : sh.houseRegPath;
     setUploading(`${sh.key}:${side}`);
     setError("");
     try {
@@ -563,11 +650,44 @@ export default function OnboardForm({
       if (side === "front") setSh(sh.key, { idCardFrontPath: path, idCardFrontName: file.name });
       else if (side === "back") setSh(sh.key, { idCardBackPath: path, idCardBackName: file.name });
       else setSh(sh.key, { houseRegPath: path, houseRegName: file.name });
+      if (previous && previous !== path) void deleteStoredFile(previous);
     } catch (e) {
       setError(e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ");
     } finally {
       setUploading("");
     }
+  }
+
+  function removeCompanyHouse() {
+    const previous = companyHouse.path;
+    setCompanyHouse({ path: "", name: "" });
+    void deleteStoredFile(previous);
+  }
+
+  function removeCompanyMap() {
+    const previous = companyMap.path;
+    setCompanyMap({ path: "", name: "" });
+    void deleteStoredFile(previous);
+  }
+
+  function removeShFile(sh: Sh, side: "front" | "back" | "house") {
+    const previous =
+      side === "front"
+        ? sh.idCardFrontPath
+        : side === "back"
+          ? sh.idCardBackPath
+          : sh.houseRegPath;
+    if (side === "front") setSh(sh.key, { idCardFrontPath: "", idCardFrontName: "" });
+    else if (side === "back") setSh(sh.key, { idCardBackPath: "", idCardBackName: "" });
+    else setSh(sh.key, { houseRegPath: "", houseRegName: "" });
+    void deleteStoredFile(previous);
+  }
+
+  function removeShareholder(sh: Sh) {
+    void deleteStoredFile(sh.idCardFrontPath);
+    void deleteStoredFile(sh.idCardBackPath);
+    void deleteStoredFile(sh.houseRegPath);
+    setShs((prev) => prev.filter((item) => item.key !== sh.key));
   }
 
   async function submit() {
@@ -898,8 +1018,11 @@ export default function OnboardForm({
             required
             accept="image/jpeg,image/png,image/webp,application/pdf"
             uploadedName={companyHouse.name}
+            path={companyHouse.path}
+            previewHref={fileHref(companyHouse.path)}
             busy={uploading === "company_house"}
             onPick={(file) => pick("company_house", file)}
+            onRemove={removeCompanyHouse}
           />
           <UploadBox
             label="ภาพแผนที่ Google Maps"
@@ -907,8 +1030,11 @@ export default function OnboardForm({
             hint="เปิด Maps ขยายให้เห็นอาคารและซอย แล้วแคปหน้าจอ"
             accept="image/jpeg,image/png,image/webp"
             uploadedName={companyMap.name}
+            path={companyMap.path}
+            previewHref={fileHref(companyMap.path)}
             busy={uploading === "company_map"}
             onPick={(file) => pick("company_map", file)}
+            onRemove={removeCompanyMap}
           />
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-neutral-700">
@@ -946,7 +1072,7 @@ export default function OnboardForm({
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-neutral-700">ผู้ถือหุ้น #{i + 1}</span>
                 {shs.length > INTAKE_MIN_SHAREHOLDERS && (
-                  <button type="button" className="text-[13px] text-neutral-500 hover:text-red-600" onClick={() => setShs((p) => p.filter((x) => x.key !== s.key))}>
+                  <button type="button" className="text-[13px] text-neutral-500 hover:text-red-600" onClick={() => removeShareholder(s)}>
                     ลบ
                   </button>
                 )}
@@ -984,16 +1110,22 @@ export default function OnboardForm({
                     required
                     accept="image/jpeg,image/png,image/webp,application/pdf"
                     uploadedName={s.idCardFrontName}
+                    path={s.idCardFrontPath}
+                    previewHref={fileHref(s.idCardFrontPath)}
                     busy={uploading === `${s.key}:front`}
                     onPick={(file) => pickShFile(s, "front", file)}
+                    onRemove={() => removeShFile(s, "front")}
                   />
                   <UploadBox
                     label="2. ด้านหลัง"
                     required
                     accept="image/jpeg,image/png,image/webp,application/pdf"
                     uploadedName={s.idCardBackName}
+                    path={s.idCardBackPath}
+                    previewHref={fileHref(s.idCardBackPath)}
                     busy={uploading === `${s.key}:back`}
                     onPick={(file) => pickShFile(s, "back", file)}
+                    onRemove={() => removeShFile(s, "back")}
                   />
                 </div>
               </div>
@@ -1017,8 +1149,11 @@ export default function OnboardForm({
                   required
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   uploadedName={s.houseRegName}
+                  path={s.houseRegPath}
+                  previewHref={fileHref(s.houseRegPath)}
                   busy={uploading === `${s.key}:house`}
                   onPick={(file) => pickShFile(s, "house", file)}
+                  onRemove={() => removeShFile(s, "house")}
                 />
               </div>
             </div>
@@ -1107,6 +1242,65 @@ export default function OnboardForm({
                 consent ? "ยินยอม PDPA แล้ว" : "ยังไม่ยืนยันความยินยอม",
               ].filter(Boolean)}
             />
+
+            <div className="rounded-lg border border-neutral-200 p-3">
+              <h3 className="text-sm font-semibold text-neutral-800">เอกสารแนบ</h3>
+              <ul className="mt-1.5 space-y-1 text-[13px] leading-relaxed">
+                {companyHouse.path && (
+                  <li>
+                    <a
+                      href={fileHref(companyHouse.path)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-700 hover:underline"
+                    >
+                      ทะเบียนบ้าน (ที่ตั้งบริษัท)
+                    </a>
+                  </li>
+                )}
+                {companyMap.path && (
+                  <li>
+                    <a
+                      href={fileHref(companyMap.path)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-700 hover:underline"
+                    >
+                      ภาพแผนที่ Google Maps
+                    </a>
+                  </li>
+                )}
+                {shs
+                  .flatMap((s) => {
+                    const who = s.name || "ผู้ถือหุ้น";
+                    const docs: { label: string; path: string }[] = [];
+                    if (s.idCardFrontPath)
+                      docs.push({ label: `บัตรประชาชนด้านหน้า — ${who}`, path: s.idCardFrontPath });
+                    if (s.idCardBackPath)
+                      docs.push({ label: `บัตรประชาชนด้านหลัง — ${who}`, path: s.idCardBackPath });
+                    if (s.houseRegPath)
+                      docs.push({ label: `ทะเบียนบ้าน — ${who}`, path: s.houseRegPath });
+                    return docs;
+                  })
+                  .map((doc) => (
+                    <li key={doc.path}>
+                      <a
+                        href={fileHref(doc.path)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-700 hover:underline"
+                      >
+                        {doc.label}
+                      </a>
+                    </li>
+                  ))}
+                {!companyHouse.path &&
+                  !companyMap.path &&
+                  !shs.some((s) => s.idCardFrontPath || s.idCardBackPath || s.houseRegPath) && (
+                    <li className="text-neutral-500">ยังไม่มีเอกสารแนบ</li>
+                  )}
+              </ul>
+            </div>
 
             <div
               className={`rounded-lg px-3 py-2 text-[13px] font-medium ${
