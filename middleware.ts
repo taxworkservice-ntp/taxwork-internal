@@ -34,11 +34,10 @@ export function middleware(request: NextRequest) {
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
-  // Clients is the landing page after sign-in; `/` is kept as a redirect stub
-  // for bookmarks and old links.
-  if (hasSession && (pathname === "/login" || pathname === "/")) {
+  // The hub at `/` is the landing page after sign-in.
+  if (hasSession && pathname === "/login") {
     const url = request.nextUrl.clone();
-    url.pathname = "/clients";
+    url.pathname = "/";
     return NextResponse.redirect(url);
   }
 
