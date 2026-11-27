@@ -53,6 +53,17 @@ export async function listFiles(): Promise<FileRow[]> {
   return rows.map(toRow);
 }
 
+/** Latest general files for the landing hub (newest first, capped). */
+export async function listRecentFiles(limit = 5): Promise<FileRow[]> {
+  await requireUser();
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 5, 1), 50);
+  const rows = await sql`select f.*, c.name as client_name from files f
+    left join clients c on c.id = f.client_id
+    where f.client_id is null and (f.category is null or f.category <> 'wht')
+    order by f.uploaded_at desc limit ${safeLimit}`;
+  return rows.map(toRow);
+}
+
 /** Email → display name for staff uploaders (used by file lists). */
 export async function listUploaderNames(): Promise<Record<string, string>> {
   await requireUser();

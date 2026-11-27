@@ -9,6 +9,7 @@ import {
   type FileRow,
 } from "@/lib/actions/files";
 import { downloadStoredFile } from "@/lib/download";
+import { fileTypeBadge } from "@/lib/file-display";
 import {
   FILE_CATEGORY_GROUPS,
   normalizeFileCategory,
@@ -50,32 +51,6 @@ function fmtDate(iso: string) {
     month: "short",
     year: "numeric",
   });
-}
-
-function fileBadge(file: FileRow): { label: string; className: string } {
-  const name = file.file_name.toLowerCase();
-  if (file.mime_type === "application/pdf" || name.endsWith(".pdf")) {
-    return { label: "PDF", className: "border-red-200 bg-red-50 text-red-700" };
-  }
-  if (
-    (file.mime_type?.startsWith("image/") ?? false) ||
-    /\.(png|jpe?g|gif|webp)$/.test(name)
-  ) {
-    return {
-      label: "IMG",
-      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    };
-  }
-  if (/\.(docx?|xlsx?|pptx?)$/.test(name)) {
-    return {
-      label: "DOC",
-      className: "border-blue-200 bg-blue-50 text-blue-700",
-    };
-  }
-  return {
-    label: "FILE",
-    className: "border-neutral-200 bg-neutral-50 text-neutral-600",
-  };
 }
 
 function categoryOf(file: FileRow): string {
@@ -347,7 +322,7 @@ function DocumentRow({
   onChangeCategory: (category: string) => void;
   onRemove: () => void;
 }) {
-  const badge = fileBadge(file);
+  const badge = fileTypeBadge(file);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-2">
       <span
@@ -428,7 +403,7 @@ function SystemReportRow({
   file: FileRow;
   onDownload: () => void;
 }) {
-  const badge = fileBadge(file);
+  const badge = fileTypeBadge(file);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50/60 px-2.5 py-2">
       <span

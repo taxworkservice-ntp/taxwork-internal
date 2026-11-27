@@ -1,7 +1,15 @@
 import Link from "next/link";
 import PageHeader from "@/components/page-header";
 import { listClients } from "@/lib/actions/clients";
+import { listRecentFiles, listUploaderNames } from "@/lib/actions/files";
+import {
+  formatFileSize,
+  formatRelativeTime,
+  isNewUpload,
+  resolveUploaderName,
+} from "@/lib/file-display";
 import HomeUpload from "./home-upload";
+import RecentFiles, { type RecentFileItem } from "./recent-files";
 
 export const dynamic = "force-dynamic";
 
@@ -58,9 +66,25 @@ function ArrowIcon({ className = "" }: { className?: string }) {
 }
 
 export default async function HomePage() {
-  const clients = await listClients();
+  const [clients, recentFiles, uploaderNames] = await Promise.all([
+    listClients(),
+    listRecentFiles(5),
+    listUploaderNames(),
+  ]);
   const total = clients.length;
   const active = clients.filter((client) => client.status === "active").length;
+
+  const now = new Date();
+  const recentItems: RecentFileItem[] = recentFiles.map((file) => ({
+    id: file.id,
+    file_name: file.file_name,
+    storage_path: file.storage_path,
+    size_label: formatFileSize(file.size_bytes),
+    time_label: formatRelativeTime(file.uploaded_at, now),
+    uploader_name: resolveUploaderName(file.uploaded_by, uploaderNames),
+    is_new: isNewUpload(file.uploaded_at, now),
+    mime_type: file.mime_type,
+  }));
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -119,6 +143,8 @@ export default async function HomePage() {
           </Link>
         </section>
       </div>
+
+      <RecentFiles items={recentItems} />
 
       <p className="text-center text-xs leading-relaxed text-neutral-400">
         ไฟล์ที่อัปโหลดจากหน้านี้จะถูกเก็บในรายการไฟล์ทั่วไป —
