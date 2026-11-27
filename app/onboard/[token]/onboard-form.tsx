@@ -58,9 +58,9 @@ function mimeFor(file: File): string {
 
 function SectionTitle({ step, done, children }: { step: string; done?: boolean; children: React.ReactNode }) {
   return (
-    <h2 className="flex items-center gap-2 text-sm font-semibold">
+    <h2 className="flex items-center gap-2 text-base font-semibold leading-snug">
       <span
-        className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white ${
+        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs text-white ${
           done ? "bg-emerald-500" : "bg-neutral-900"
         }`}
       >
@@ -72,7 +72,7 @@ function SectionTitle({ step, done, children }: { step: string; done?: boolean; 
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-  return <p className="mt-0.5 text-xs text-neutral-500">{children}</p>;
+  return <p className="mt-1 text-[13px] leading-relaxed text-neutral-600">{children}</p>;
 }
 
 function Field({
@@ -94,8 +94,8 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="label">
-        {label} {required ? <span className="text-red-500">*</span> : <span className="text-neutral-400">(ไม่บังคับ)</span>}
+      <span className="mb-1 block text-sm font-medium text-neutral-700">
+        {label} {required ? <span className="text-red-500">*</span> : <span className="text-neutral-500">(ไม่บังคับ)</span>}
       </span>
       <input className="input text-base sm:text-sm" type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       {hint && <Hint>{hint}</Hint>}
@@ -121,13 +121,14 @@ function UploadBox({
   onPick: (file: File) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const formats = accept.includes("pdf") ? "JPG / PNG / WebP / PDF" : "JPG / PNG / WebP";
   return (
     <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-3">
       <div className="flex items-center gap-2">
-      <button type="button" className="btn shrink-0 py-2.5 text-xs sm:py-1.5" onClick={() => ref.current?.click()} disabled={busy}>
-        {busy ? "กำลังอัปโหลด…" : "แนบไฟล์"}
-      </button>
-        <span className="text-sm">
+        <button type="button" className="btn shrink-0 px-3 py-2.5 text-sm sm:py-2" onClick={() => ref.current?.click()} disabled={busy}>
+          {busy ? "กำลังอัปโหลด…" : "แนบไฟล์"}
+        </button>
+        <span className="text-sm font-medium text-neutral-800">
           {label} {required && <span className="text-red-500">*</span>}
         </span>
       </div>
@@ -143,7 +144,11 @@ function UploadBox({
         }}
       />
       {hint && <Hint>{hint}</Hint>}
-      {uploadedName && <p className="mt-1 text-xs text-emerald-600">✓ {uploadedName}</p>}
+      {uploadedName ? (
+        <p className="mt-1 text-[13px] font-medium text-emerald-700">✓ {uploadedName}</p>
+      ) : (
+        <p className="mt-1 text-xs text-neutral-500">{formats} · สูงสุด 10 MB</p>
+      )}
     </div>
   );
 }
@@ -164,7 +169,7 @@ function ExamplePreview({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
       >
         <span>ดูตัวอย่าง{caption}</span>
         <svg
@@ -191,7 +196,7 @@ function ExamplePreview({
               loading="lazy"
             />
           </a>
-          <p className="mt-1 text-center text-[11px] text-neutral-500">
+          <p className="mt-1 text-center text-xs text-neutral-600">
             แตะที่รูปเพื่อดูขนาดเต็ม
           </p>
         </div>
@@ -551,39 +556,90 @@ export default function OnboardForm({
           <img src={branding.logoDataUri} alt={branding.firmName} className="h-9 max-w-[40%] object-contain" />
         ) : null}
         <div>
-          <h1 className="text-lg font-bold">แบบฟอร์มจดทะเบียนบริษัท</h1>
-          <p className="text-xs text-neutral-500">
+          <h1 className="text-xl font-bold">แบบฟอร์มจดทะเบียนบริษัท</h1>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
             {branding.firmName} · ใช้เวลาประมาณ 3 นาที · ข้อมูลของท่านจะถูกเก็บเป็นความลับ
           </p>
         </div>
       </header>
 
       <div className="space-y-4">
-        <section className="card space-y-2">
-          <p className="text-sm font-semibold">ก่อนเริ่ม — โปรดเตรียมเอกสาร 4 รายการ</p>
-          <ol className="list-inside list-decimal space-y-0.5 text-sm text-neutral-600">
-            <li>ชื่อบริษัท (ไทยและอังกฤษ) ที่ประสงค์จะจดทะเบียน พร้อมอีเมลและหมายเลขโทรศัพท์ของบริษัท</li>
-            <li>สำเนาบัตรประจำตัวประชาชนของผู้ถือหุ้นทุกท่าน (อย่างน้อย 2 ท่าน) พร้อมหมายเลขโทรศัพท์และอีเมลของแต่ละท่าน</li>
-            <li>สำเนาทะเบียนบ้านของผู้ถือหุ้นทุกท่าน (หน้าที่มีชื่อผู้ถือหุ้น)</li>
-            <li>สำเนาทะเบียนบ้านของที่ตั้งสถานประกอบการ และภาพแผนที่จาก Google Maps</li>
+        <section className="card space-y-3">
+          <div>
+            <h2 className="text-base font-semibold">ก่อนเริ่ม — เตรียมเอกสาร 4 รายการ</h2>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
+              เตรียมไฟล์ให้พร้อมก่อนกรอก จะช่วยให้ใช้เวลาน้อยลง
+            </p>
+          </div>
+          <ol className="space-y-2 text-sm leading-relaxed text-neutral-700">
+            <li className="flex gap-2">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">1</span>
+              <span><strong className="font-semibold text-neutral-900">ชื่อบริษัท (ไทย + อังกฤษ)</strong> พร้อมอีเมลและหมายเลขโทรศัพท์ของบริษัท</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">2</span>
+              <span>
+                <strong className="font-semibold text-neutral-900">บัตรประจำตัวประชาชนของผู้ถือหุ้นทุกท่าน</strong>{" "}
+                ต้องแนบ <strong className="font-semibold text-neutral-900">ทั้งด้านหน้าและด้านหลัง</strong>{" "}
+                (อย่างน้อย 2 ท่าน) พร้อมเบอร์โทรและอีเมลของแต่ละท่าน
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">3</span>
+              <span><strong className="font-semibold text-neutral-900">ทะเบียนบ้านของผู้ถือหุ้นทุกท่าน</strong> หน้าที่มีชื่อผู้ถือหุ้น</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">4</span>
+              <span><strong className="font-semibold text-neutral-900">ทะเบียนบ้านที่ตั้งบริษัท</strong> และภาพแผนที่จาก Google Maps</span>
+            </li>
           </ol>
+
+          <div id="doc-examples" className="scroll-mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+            <p className="text-sm font-medium text-neutral-800">ตัวอย่างเอกสารที่ต้องเตรียม</p>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
+              แตะเพื่อเปิดดู — บัตรประชาชนต้องมีทั้งด้านหน้าและด้านหลัง
+            </p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <ExamplePreview src={ID_FRONT_EXAMPLE_URL} alt="ตัวอย่างบัตรประชาชนด้านหน้า" caption="บัตรประชาชนด้านหน้า" />
+              <ExamplePreview src={ID_BACK_EXAMPLE_URL} alt="ตัวอย่างบัตรประชาชนด้านหลัง" caption="บัตรประชาชนด้านหลัง" />
+              <div className="sm:col-span-2">
+                <ExamplePreview src={HOUSE_REG_EXAMPLE_URL} alt="ตัวอย่างสำเนาทะเบียนบ้าน" caption="ทะเบียนบ้าน" />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="#company-docs"
+              className="inline-flex items-center gap-1 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 active:bg-neutral-100"
+            >
+              ไปที่เอกสารบริษัท →
+            </a>
+            <a
+              href="#shareholder-docs"
+              className="inline-flex items-center gap-1 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-[13px] font-medium text-neutral-700 hover:bg-neutral-50 active:bg-neutral-100"
+            >
+              ไปที่เอกสารผู้ถือหุ้น →
+            </a>
+          </div>
+
           {expiryHint() && (
-            <p className="rounded bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-700">
+            <p className="rounded bg-amber-50 px-2.5 py-2 text-[13px] font-medium leading-relaxed text-amber-800">
               ⏳ {expiryHint()}
             </p>
           )}
-          <div className="mt-2 flex items-center gap-3">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-neutral-200">
+          <div className="flex items-center gap-3">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-200">
               <div
                 className="h-full rounded-full bg-emerald-500 transition-all"
                 style={{ width: `${(doneCount / steps.length) * 100}%` }}
               />
             </div>
-            <span className="shrink-0 text-[11px] font-medium text-neutral-500">
+            <span className="shrink-0 text-xs font-medium text-neutral-600">
               กรอกแล้ว {doneCount}/{steps.length}
             </span>
           </div>
-          <p className="rounded bg-neutral-50 px-2 py-1.5 text-xs text-neutral-500">{INTAKE_TIMELINE_NOTE}</p>
+          <p className="rounded bg-neutral-50 px-2.5 py-2 text-[13px] leading-relaxed text-neutral-600">{INTAKE_TIMELINE_NOTE}</p>
         </section>
 
         <section className="card space-y-3">
@@ -597,7 +653,7 @@ export default function OnboardForm({
             <Field label="หมายเลขโทรศัพท์ของบริษัท" required value={f.company_phone} onChange={(v) => set("company_phone", v)} placeholder="02-000-0000" />
           </div>
           <details className="rounded-lg border border-neutral-200 p-3">
-            <summary className="cursor-pointer text-xs text-neutral-500">ข้อมูลเพิ่มเติม (ถ้าทราบ)</summary>
+            <summary className="cursor-pointer text-sm font-medium text-neutral-600">ข้อมูลเพิ่มเติม (ถ้าทราบ)</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-3">
               <Field label="วันที่จดทะเบียน" type="date" value={f.reg_date} onChange={(v) => set("reg_date", v)} />
               <Field label="ทุนจดทะเบียน" value={f.capital_registered} onChange={(v) => set("capital_registered", v)} placeholder="เช่น 1000000" />
@@ -614,9 +670,9 @@ export default function OnboardForm({
           </details>
         </section>
 
-        <section className="card space-y-3">
+        <section id="company-docs" className="card scroll-mt-4 space-y-3">
           <SectionTitle step="2" done={secDone[1]}>ส่วนที่ 2 — ที่ตั้งสถานประกอบการ</SectionTitle>
-          <p className="text-xs text-neutral-500">แนบเอกสารให้ครบก็พอ — ไม่ต้องพิมพ์ที่อยู่ · รับ JPG/PNG/WebP/PDF ไม่เกิน 10MB</p>
+          <p className="text-[13px] leading-relaxed text-neutral-600">แนบเอกสารให้ครบก็พอ — ไม่ต้องพิมพ์ที่อยู่ · รับ JPG/PNG/WebP/PDF ไม่เกิน 10MB</p>
           <UploadBox
             label="สำเนาทะเบียนบ้าน (ที่ตั้งบริษัท)"
             required
@@ -635,30 +691,35 @@ export default function OnboardForm({
             onPick={(file) => pick("company_map", file)}
           />
           <label className="block">
-            <span className="label">
-              คำอธิบายเส้นทางโดยสังเขป <span className="text-neutral-400">(ไม่บังคับ)</span>
+            <span className="mb-1 block text-sm font-medium text-neutral-700">
+              คำอธิบายเส้นทางโดยสังเขป <span className="text-neutral-500">(ไม่บังคับ)</span>
             </span>
             <textarea className="input text-base sm:text-sm" rows={3} maxLength={500} value={mapDesc} onChange={(e) => setMapDesc(e.target.value)} placeholder="เช่น เข้าซอยสุขุมวิท 24 ตึกสีขาวชั้น 3 ใกล้ BTS พร้อมพงษ์" />
           </label>
         </section>
 
-        <section className="card space-y-4">
+        <section id="shareholder-docs" className="card scroll-mt-4 space-y-4">
           <div className="flex items-center justify-between">
             <SectionTitle step="3" done={secDone[2]}>
-              ข้อมูลผู้ถือหุ้นและกรรมการ <span className="text-xs font-normal text-neutral-400">({shs.length}/{INTAKE_MAX_SHAREHOLDERS})</span>
+              ข้อมูลผู้ถือหุ้นและกรรมการ <span className="text-sm font-normal text-neutral-500">({shs.length}/{INTAKE_MAX_SHAREHOLDERS})</span>
             </SectionTitle>            {shs.length < INTAKE_MAX_SHAREHOLDERS && (
-              <button type="button" className="btn text-xs" onClick={() => setShs((p) => [...p, newSh()])}>
+              <button type="button" className="btn py-2 text-sm" onClick={() => setShs((p) => [...p, newSh()])}>
                 + เพิ่มรายชื่อ
               </button>
             )}
           </div>
-          <p className="text-xs text-neutral-500">ใช้ยืนยันตัวตน DBD (อย่างน้อย {INTAKE_MIN_SHAREHOLDERS} ท่าน)</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-600">
+            <span>ใช้ยืนยันตัวตน DBD (อย่างน้อย {INTAKE_MIN_SHAREHOLDERS} ท่าน)</span>
+            <a href="#doc-examples" className="font-medium text-blue-700 hover:underline">
+              ดูตัวอย่างเอกสาร →
+            </a>
+          </div>
           {shs.map((s, i) => (
             <div key={s.key} className="space-y-3 rounded-lg border border-neutral-200 p-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-neutral-500">ผู้ถือหุ้น #{i + 1}</span>
+                <span className="text-sm font-medium text-neutral-700">ผู้ถือหุ้น #{i + 1}</span>
                 {shs.length > INTAKE_MIN_SHAREHOLDERS && (
-                  <button type="button" className="text-xs text-neutral-400 hover:text-red-600" onClick={() => setShs((p) => p.filter((x) => x.key !== s.key))}>
+                  <button type="button" className="text-[13px] text-neutral-500 hover:text-red-600" onClick={() => setShs((p) => p.filter((x) => x.key !== s.key))}>
                     ลบ
                   </button>
                 )}
@@ -673,50 +734,47 @@ export default function OnboardForm({
                 <input type="checkbox" checked={s.isDirector} onChange={(e) => setSh(s.key, { isDirector: e.target.checked })} />
                 เป็นกรรมการ / ผู้มีอำนาจลงนามแทนนิติบุคคล
               </label>
-              <div>
-                <span className="label">บัตรประชาชน <span className="text-red-500">*</span></span>
-                <Hint>กรุณาแนบสำเนาบัตรที่ยังไม่หมดอายุ — ถ่ายด้านหน้าและด้านหลังให้ชัดเจน</Hint>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5 rounded-lg border border-neutral-200 p-2">
-                    <ExamplePreview
-                      src={ID_FRONT_EXAMPLE_URL}
-                      alt="ตัวอย่างบัตรประชาชนด้านหน้า"
-                      caption="บัตรประชาชนด้านหน้า"
-                    />
-                    <UploadBox
-                      label="แนบด้านหน้า"
-                      required
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                      uploadedName={s.idCardFrontName}
-                      busy={uploading === `${s.key}:front`}
-                      onPick={(file) => pickShFile(s, "front", file)}
-                    />
-                  </div>
-                  <div className="space-y-1.5 rounded-lg border border-neutral-200 p-2">
-                    <ExamplePreview
-                      src={ID_BACK_EXAMPLE_URL}
-                      alt="ตัวอย่างบัตรประชาชนด้านหลัง"
-                      caption="บัตรประชาชนด้านหลัง"
-                    />
-                    <UploadBox
-                      label="แนบด้านหลัง"
-                      required
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                      uploadedName={s.idCardBackName}
-                      busy={uploading === `${s.key}:back`}
-                      onPick={(file) => pickShFile(s, "back", file)}
-                    />
-                  </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-neutral-800">
+                    บัตรประชาชน (ด้านหน้า + ด้านหลัง) <span className="text-red-500">*</span>
+                  </span>
+                  <a href="#doc-examples" className="text-[13px] font-medium text-blue-700 hover:underline">
+                    ดูตัวอย่าง →
+                  </a>
+                </div>
+                <p className="rounded bg-blue-50 px-2.5 py-2 text-[13px] font-medium leading-relaxed text-blue-800">
+                  ต้องแนบ 2 ด้าน — ทั้งด้านหน้าและด้านหลัง (บัตรต้องยังไม่หมดอายุ)
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <UploadBox
+                    label="1. ด้านหน้า"
+                    required
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    uploadedName={s.idCardFrontName}
+                    busy={uploading === `${s.key}:front`}
+                    onPick={(file) => pickShFile(s, "front", file)}
+                  />
+                  <UploadBox
+                    label="2. ด้านหลัง"
+                    required
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    uploadedName={s.idCardBackName}
+                    busy={uploading === `${s.key}:back`}
+                    onPick={(file) => pickShFile(s, "back", file)}
+                  />
                 </div>
               </div>
-              <div className="space-y-2 rounded-lg border border-neutral-200 p-2">
-                <span className="label">สำเนาทะเบียนบ้าน <span className="text-red-500">*</span></span>
+              <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-neutral-800">
+                    สำเนาทะเบียนบ้าน <span className="text-red-500">*</span>
+                  </span>
+                  <a href="#doc-examples" className="text-[13px] font-medium text-blue-700 hover:underline">
+                    ดูตัวอย่าง →
+                  </a>
+                </div>
                 <Hint>แนบหน้าที่มีชื่อผู้ถือหุ้น (และหน้ารายการบุคคลในบ้าน ถ้ามี)</Hint>
-                <ExamplePreview
-                  src={HOUSE_REG_EXAMPLE_URL}
-                  alt="ตัวอย่างสำเนาทะเบียนบ้าน"
-                  caption="ทะเบียนบ้าน"
-                />
                 <UploadBox
                   label="แนบสำเนาทะเบียนบ้าน"
                   required
@@ -728,7 +786,7 @@ export default function OnboardForm({
               </div>
             </div>
           ))}
-          <p className={`text-xs font-medium ${percentOk ? "text-emerald-600" : "text-neutral-500"}`}>
+          <p className={`text-[13px] font-medium ${percentOk ? "text-emerald-600" : "text-neutral-500"}`}>
             {percentOk
               ? "✓ สัดส่วนหุ้นรวม 100% ถูกต้อง"
               : `สัดส่วนหุ้นรวม ${percentSum.toFixed(2).replace(/\.?0+$/, "")}% — ต้องรวมเป็น 100%`}
@@ -743,12 +801,12 @@ export default function OnboardForm({
             <Field label="อีเมล" required value={f.contact_email} onChange={(v) => set("contact_email", v)} />
           </div>
           <div>
-            <span className="label">ลายมือชื่อยืนยัน <span className="text-red-500">*</span></span>
+            <span className="mb-1 block text-sm font-medium text-neutral-700">ลายมือชื่อยืนยัน <span className="text-red-500">*</span></span>
             <Hint>
               กรุณาลงลายมือชื่อในกรอบโดยใช้นิ้วหรือเมาส์ · ผู้ลงนามคือ “{f.contact_name || "ผู้ติดต่อที่กรอกด้านบน"}”
             </Hint>
             {initial?.signature_path && !signatureDataUrl && (
-              <p className="mt-1 text-xs text-emerald-600">✓ มีลายเซ็นที่บันทึกไว้แล้ว (วาดใหม่ได้หากต้องการแก้ไข)</p>
+              <p className="mt-1 text-[13px] text-emerald-700">✓ มีลายเซ็นที่บันทึกไว้แล้ว (วาดใหม่ได้หากต้องการแก้ไข)</p>
             )}
             <SignaturePad onChange={setSignatureDataUrl} />
           </div>
@@ -761,7 +819,7 @@ export default function OnboardForm({
           </label>
           <label className="block">
             <span className="label">
-              หมายเหตุเพิ่มเติม <span className="text-neutral-400">(ไม่บังคับ)</span>
+              หมายเหตุเพิ่มเติม <span className="text-neutral-500">(ไม่บังคับ)</span>
             </span>
             <textarea className="input h-16 text-base sm:text-sm" value={f.notes} onChange={(e) => set("notes", e.target.value)} />
           </label>
@@ -772,12 +830,12 @@ export default function OnboardForm({
         )}
 
         <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-neutral-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
-          <span className={`text-xs font-medium ${allDone ? "text-emerald-600" : "text-neutral-500"}`}>
+          <span className={`text-[13px] font-medium ${allDone ? "text-emerald-600" : "text-neutral-500"}`}>
             {allDone ? "พร้อมส่งแบบฟอร์ม ✓" : `ยังขาดอีก ${steps.length - doneCount} รายการ`}
           </span>
           <button
             type="button"
-            className="btn-primary flex-1 py-3 sm:flex-none sm:py-1.5"
+            className="btn-primary flex-1 py-3 text-base sm:flex-none sm:py-2 sm:text-sm"
             onClick={submit}
             disabled={busy || Boolean(uploading) || !consent}
           >
