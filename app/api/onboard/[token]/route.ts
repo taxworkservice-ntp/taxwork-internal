@@ -118,15 +118,19 @@ export async function POST(
       return json("ข้อมูลผู้ถือหุ้นไม่ครบ (ชื่อ/โทร/อีเมล)", 400);
     if (pct == null || Number.isNaN(pct))
       return json(`กรุณาระบุสัดส่วนหุ้นของ "${name}" เป็นตัวเลข 0–100`, 400);
-    // Front + back required on new submits; a legacy single upload still counts.
+    // Front + back + house registration required on new submits; a legacy
+    // single ID upload still counts for the two ID sides.
     const frontOk =
       isValidIntakePath(idCardFront, found.link.id) ||
       isValidIntakePath(idCardLegacy, found.link.id);
     const backOk =
       isValidIntakePath(idCardBack, found.link.id) ||
       isValidIntakePath(idCardLegacy, found.link.id);
+    const houseRegOk = isValidIntakePath(houseRegPath, found.link.id);
     if (!frontOk || !backOk)
       return json(`ผู้ถือหุ้น "${name}" ยังแนบบัตรประชาชนด้านหน้าและด้านหลังไม่ครบ`, 400);
+    if (!houseRegOk)
+      return json(`ผู้ถือหุ้น "${name}" ยังแนบสำเนาทะเบียนบ้านไม่ครบ`, 400);
     percentSum += pct;
     shareholders.push({
       name,

@@ -13,6 +13,7 @@ export const INTAKE_MAX_SHAREHOLDERS = 10;
 
 export const ID_FRONT_EXAMPLE_URL = "/onboard/id-front-example.jpg";
 export const ID_BACK_EXAMPLE_URL = "/onboard/id-back-example.jpg";
+export const HOUSE_REG_EXAMPLE_URL = "/onboard/house-reg-example.png";
 
 export type ShareholderIdDocs = {
   idCardFrontPath?: string | null;
@@ -29,4 +30,15 @@ export function shareholderIdDocs(sh: ShareholderIdDocs): { front: string; back:
   const front = sh.idCardFrontPath?.trim() || sh.idCardPath?.trim() || "";
   const back = sh.idCardBackPath?.trim() || sh.idCardPath?.trim() || "";
   return { front, back };
+}
+
+export type ShareholderDocs = ShareholderIdDocs & { houseRegPath?: string | null };
+
+/**
+ * A shareholder's document set is complete when both ID sides (or the legacy
+ * single upload) plus the house-registration copy are present.
+ */
+export function hasCompleteShareholderDocs(sh: ShareholderDocs): boolean {
+  const { front, back } = shareholderIdDocs(sh);
+  return Boolean(front && back && sh.houseRegPath?.trim());
 }

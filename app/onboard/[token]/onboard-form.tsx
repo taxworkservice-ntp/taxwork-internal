@@ -10,6 +10,8 @@ import {
   INTAKE_MAX_SHAREHOLDERS,
   ID_FRONT_EXAMPLE_URL,
   ID_BACK_EXAMPLE_URL,
+  HOUSE_REG_EXAMPLE_URL,
+  hasCompleteShareholderDocs,
   shareholderIdDocs,
 } from "@/lib/intake-shared";
 
@@ -24,6 +26,8 @@ type Sh = {
   idCardFrontName: string;
   idCardBackPath: string;
   idCardBackName: string;
+  houseRegPath: string;
+  houseRegName: string;
 };
 
 function newSh(): Sh {
@@ -38,6 +42,8 @@ function newSh(): Sh {
     idCardFrontName: "",
     idCardBackPath: "",
     idCardBackName: "",
+    houseRegPath: "",
+    houseRegName: "",
   };
 }
 
@@ -138,6 +144,58 @@ function UploadBox({
       />
       {hint && <Hint>{hint}</Hint>}
       {uploadedName && <p className="mt-1 text-xs text-emerald-600">✓ {uploadedName}</p>}
+    </div>
+  );
+}
+
+function ExamplePreview({
+  src,
+  alt,
+  caption,
+}: {
+  src: string;
+  alt: string;
+  caption: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+      >
+        <span>ดูตัวอย่าง{caption}</span>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className={`transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="border-t border-neutral-100 p-2">
+          <a href={src} target="_blank" rel="noopener noreferrer" className="block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt={alt}
+              className="mx-auto max-h-72 max-w-full w-auto rounded object-contain"
+              loading="lazy"
+            />
+          </a>
+          <p className="mt-1 text-center text-[11px] text-neutral-500">
+            แตะที่รูปเพื่อดูขนาดเต็ม
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -253,6 +311,8 @@ export default function OnboardForm({
           idCardFrontName: front ? "แนบแล้ว" : "",
           idCardBackPath: back,
           idCardBackName: back ? "แนบแล้ว" : "",
+          houseRegPath: s.houseRegPath ?? "",
+          houseRegName: s.houseRegPath ? "แนบแล้ว" : "",
         };
       });
     }
@@ -282,7 +342,7 @@ export default function OnboardForm({
     shs.every((s) => s.name.trim() && s.phone.trim() && emailOk(s.email) && percentOf(s) != null);
   const shsDocsOk =
     shs.length >= INTAKE_MIN_SHAREHOLDERS &&
-    shs.every((s) => s.idCardFrontPath && s.idCardBackPath);
+    shs.every((s) => hasCompleteShareholderDocs(s));
   const percentSum = shs.reduce((sum, s) => sum + (percentOf(s) ?? 0), 0);
   const percentOk =
     shs.length >= INTAKE_MIN_SHAREHOLDERS &&
@@ -295,7 +355,7 @@ export default function OnboardForm({
     { label: "ทะเบียนบ้าน", done: Boolean(companyHouse.path) },
     { label: "แผนที่", done: Boolean(companyMap.path) },
     { label: "ผู้ถือหุ้น", done: shsDone },
-    { label: "บัตร ปชช.", done: shsDocsOk },
+    { label: "บัตร ปชช. + ทะเบียนบ้าน", done: shsDocsOk },
     {
       label: "ผู้ติดต่อ",
       done: Boolean(f.contact_name.trim()) && Boolean(f.contact_phone.trim()) && emailOk(f.contact_email),
@@ -350,13 +410,15 @@ export default function OnboardForm({
     }
   }
 
-  async function pickShFile(sh: Sh, side: "front" | "back", file: File) {
+  async function pickShFile(sh: Sh, side: "front" | "back" | "house", file: File) {
     setUploading(`${sh.key}:${side}`);
     setError("");
     try {
-      const path = await upload(`shareholder_id_${side}`, file, file.name, mimeFor(file));
+      const kind = side === "house" ? "shareholder_house" : `shareholder_id_${side}`;
+      const path = await upload(kind, file, file.name, mimeFor(file));
       if (side === "front") setSh(sh.key, { idCardFrontPath: path, idCardFrontName: file.name });
-      else setSh(sh.key, { idCardBackPath: path, idCardBackName: file.name });
+      else if (side === "back") setSh(sh.key, { idCardBackPath: path, idCardBackName: file.name });
+      else setSh(sh.key, { houseRegPath: path, houseRegName: file.name });
     } catch (e) {
       setError(e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ");
     } finally {
@@ -401,6 +463,7 @@ export default function OnboardForm({
             email: s.email,
             idCardFrontPath: s.idCardFrontPath,
             idCardBackPath: s.idCardBackPath,
+            houseRegPath: s.houseRegPath,
           })),
           consent,
           signer_name: f.contact_name,
@@ -456,6 +519,7 @@ export default function OnboardForm({
           return [
             { label: `บัตรประชาชนด้านหน้า — ${who}` },
             { label: `บัตรประชาชนด้านหลัง — ${who}` },
+            { label: `ทะเบียนบ้าน — ${who}` },
           ];
         }),
       ].filter((d) => d.label),
@@ -496,10 +560,11 @@ export default function OnboardForm({
 
       <div className="space-y-4">
         <section className="card space-y-2">
-          <p className="text-sm font-semibold">ก่อนเริ่ม — โปรดเตรียมเอกสาร 3 รายการ</p>
+          <p className="text-sm font-semibold">ก่อนเริ่ม — โปรดเตรียมเอกสาร 4 รายการ</p>
           <ol className="list-inside list-decimal space-y-0.5 text-sm text-neutral-600">
             <li>ชื่อบริษัท (ไทยและอังกฤษ) ที่ประสงค์จะจดทะเบียน พร้อมอีเมลและหมายเลขโทรศัพท์ของบริษัท</li>
             <li>สำเนาบัตรประจำตัวประชาชนของผู้ถือหุ้นทุกท่าน (อย่างน้อย 2 ท่าน) พร้อมหมายเลขโทรศัพท์และอีเมลของแต่ละท่าน</li>
+            <li>สำเนาทะเบียนบ้านของผู้ถือหุ้นทุกท่าน (หน้าที่มีชื่อผู้ถือหุ้น)</li>
             <li>สำเนาทะเบียนบ้านของที่ตั้งสถานประกอบการ และภาพแผนที่จาก Google Maps</li>
           </ol>
           {expiryHint() && (
@@ -613,16 +678,11 @@ export default function OnboardForm({
                 <Hint>กรุณาแนบสำเนาบัตรที่ยังไม่หมดอายุ — ถ่ายด้านหน้าและด้านหลังให้ชัดเจน</Hint>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5 rounded-lg border border-neutral-200 p-2">
-                    <a href={ID_FRONT_EXAMPLE_URL} target="_blank" rel="noopener noreferrer" className="block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={ID_FRONT_EXAMPLE_URL}
-                        alt="ตัวอย่างบัตรประชาชนด้านหน้า"
-                        className="aspect-[1.586/1] w-full rounded object-cover"
-                        loading="lazy"
-                      />
-                    </a>
-                    <p className="text-center text-[11px] font-medium text-neutral-500">ตัวอย่างด้านหน้า — แตะเพื่อดูขนาดเต็ม</p>
+                    <ExamplePreview
+                      src={ID_FRONT_EXAMPLE_URL}
+                      alt="ตัวอย่างบัตรประชาชนด้านหน้า"
+                      caption="บัตรประชาชนด้านหน้า"
+                    />
                     <UploadBox
                       label="แนบด้านหน้า"
                       required
@@ -633,16 +693,11 @@ export default function OnboardForm({
                     />
                   </div>
                   <div className="space-y-1.5 rounded-lg border border-neutral-200 p-2">
-                    <a href={ID_BACK_EXAMPLE_URL} target="_blank" rel="noopener noreferrer" className="block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={ID_BACK_EXAMPLE_URL}
-                        alt="ตัวอย่างบัตรประชาชนด้านหลัง"
-                        className="aspect-[1.586/1] w-full rounded object-cover"
-                        loading="lazy"
-                      />
-                    </a>
-                    <p className="text-center text-[11px] font-medium text-neutral-500">ตัวอย่างด้านหลัง — แตะเพื่อดูขนาดเต็ม</p>
+                    <ExamplePreview
+                      src={ID_BACK_EXAMPLE_URL}
+                      alt="ตัวอย่างบัตรประชาชนด้านหลัง"
+                      caption="บัตรประชาชนด้านหลัง"
+                    />
                     <UploadBox
                       label="แนบด้านหลัง"
                       required
@@ -653,6 +708,23 @@ export default function OnboardForm({
                     />
                   </div>
                 </div>
+              </div>
+              <div className="space-y-2 rounded-lg border border-neutral-200 p-2">
+                <span className="label">สำเนาทะเบียนบ้าน <span className="text-red-500">*</span></span>
+                <Hint>แนบหน้าที่มีชื่อผู้ถือหุ้น (และหน้ารายการบุคคลในบ้าน ถ้ามี)</Hint>
+                <ExamplePreview
+                  src={HOUSE_REG_EXAMPLE_URL}
+                  alt="ตัวอย่างสำเนาทะเบียนบ้าน"
+                  caption="ทะเบียนบ้าน"
+                />
+                <UploadBox
+                  label="แนบสำเนาทะเบียนบ้าน"
+                  required
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  uploadedName={s.houseRegName}
+                  busy={uploading === `${s.key}:house`}
+                  onPick={(file) => pickShFile(s, "house", file)}
+                />
               </div>
             </div>
           ))}

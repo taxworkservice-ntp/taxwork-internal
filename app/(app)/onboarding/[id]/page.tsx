@@ -33,12 +33,14 @@ export default async function IntakeRecordPage({
     ...sub.shareholders.flatMap((sh, i) => {
       const who = sh.name || `ผู้ถือหุ้น #${i + 1}`;
       const { front, back } = shareholderIdDocs(sh);
+      const house = { label: `ทะเบียนบ้าน — ${who}`, path: sh.houseRegPath };
       if (front && back && front !== back)
         return [
           { label: `บัตรประชาชนด้านหน้า — ${who}`, path: front },
           { label: `บัตรประชาชนด้านหลัง — ${who}`, path: back },
+          house,
         ];
-      return [{ label: `บัตรประชาชน — ${who}`, path: front || null }];
+      return [{ label: `บัตรประชาชน — ${who}`, path: front || null }, house];
     }),
     { label: `ลายเซ็น (${sub.signer_name || "ผู้ลงนาม"})`, path: sub.signature_path },
   ];

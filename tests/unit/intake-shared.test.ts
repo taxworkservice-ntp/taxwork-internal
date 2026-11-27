@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shareholderIdDocs } from "@/lib/intake-shared";
+import { hasCompleteShareholderDocs, shareholderIdDocs } from "@/lib/intake-shared";
 
 describe("shareholderIdDocs", () => {
   it("returns front and back paths", () => {
@@ -31,5 +31,54 @@ describe("shareholderIdDocs", () => {
 
   it("trims whitespace", () => {
     expect(shareholderIdDocs({ idCardFrontPath: "  a.jpg  " })).toEqual({ front: "a.jpg", back: "" });
+  });
+});
+
+describe("hasCompleteShareholderDocs", () => {
+  it("requires front, back and house registration", () => {
+    expect(
+      hasCompleteShareholderDocs({
+        idCardFrontPath: "intake/x/front.jpg",
+        idCardBackPath: "intake/x/back.jpg",
+        houseRegPath: "intake/x/house.jpg",
+      })
+    ).toBe(true);
+  });
+
+  it("fails when the house registration is missing", () => {
+    expect(
+      hasCompleteShareholderDocs({
+        idCardFrontPath: "intake/x/front.jpg",
+        idCardBackPath: "intake/x/back.jpg",
+      })
+    ).toBe(false);
+  });
+
+  it("fails when only one ID side is present", () => {
+    expect(
+      hasCompleteShareholderDocs({
+        idCardFrontPath: "intake/x/front.jpg",
+        houseRegPath: "intake/x/house.jpg",
+      })
+    ).toBe(false);
+  });
+
+  it("accepts the legacy single ID upload for both sides", () => {
+    expect(
+      hasCompleteShareholderDocs({
+        idCardPath: "intake/x/id.jpg",
+        houseRegPath: "intake/x/house.jpg",
+      })
+    ).toBe(true);
+  });
+
+  it("ignores blank house registration paths", () => {
+    expect(
+      hasCompleteShareholderDocs({
+        idCardFrontPath: "intake/x/front.jpg",
+        idCardBackPath: "intake/x/back.jpg",
+        houseRegPath: "   ",
+      })
+    ).toBe(false);
   });
 });
