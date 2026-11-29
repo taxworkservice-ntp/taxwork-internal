@@ -18,6 +18,12 @@ import {
   hasCompleteShareholderDocs,
   shareholderIdDocs,
 } from "@/lib/intake-shared";
+import {
+  autofillRemainingPercent,
+  formatSharePercent,
+  parseSharePercent,
+  sumSharePercents,
+} from "@/lib/share-percent";
 
 type Sh = {
   key: string;
@@ -180,6 +186,7 @@ function Field({
   required,
   value,
   onChange,
+  onBlur,
   placeholder,
   hint,
   missing,
@@ -190,6 +197,7 @@ function Field({
   required?: boolean;
   value: string;
   onChange: (v: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   hint?: React.ReactNode;
   missing?: boolean;
@@ -209,6 +217,7 @@ function Field({
         inputMode={inputMode}
         aria-invalid={missing || undefined}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
       />
       {missing && <p className="mt-1 text-[12px] font-medium text-red-600">กรุณากรอกข้อมูลในช่องนี้</p>}
       {hint && <Hint>{hint}</Hint>}
@@ -512,6 +521,7 @@ export default function OnboardForm({
   const [exampleTab, setExampleTab] = useState<ExampleTab | null>(null);
   const [step, setStep] = useState(0);
   const [showMissing, setShowMissing] = useState(false);
+  const [autoFilledKey, setAutoFilledKey] = useState<string | null>(null);
   const [draftChecked, setDraftChecked] = useState(false);
   const [restorePrompt, setRestorePrompt] = useState<StoredOnboardDraft | null>(null);
 
@@ -552,15 +562,27 @@ export default function OnboardForm({
   }, [step, draftChecked, restorePrompt]);
 
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
-  const setSh = (key: string, patch: Partial<Sh>) =>
+  const setSh = (key: string, patch: Partial<Sh>) => {
+    if (patch.percent !== undefined) setAutoFilledKey(null);
     setShs((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+  };
 
   const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-  function percentOf(s: Sh): number | null {
-    const t = s.percent.trim().replace(/%/g, "");
-    if (!t) return null;
-    const n = Number(t.replace(/,/g, ""));
-    return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+  const percentOf = (s: Sh) => parseSharePercent(s.percent);
+  function autofillOnBlur(blurred: Sh) {
+    if (parseSharePercent(blurred.percent) == null) return;
+    const result = autofillRemainingPercent(shs.map((s) => s.percent));
+    if (!result) return;
+    const target = shs[result.index];
+    if (!target) return;
+    setShs((prev) =>
+      prev.map((s) => (s.key === target.key ? { ...s, percent: result.value } : s))
+    );
+    setAutoFilledKey(target.key);
+  }
+  function addShareholder() {
+    setAutoFilledKey(null);
+    setShs((prev) => [...prev, newSh()]);
   }
   const shsInfoOk =
     shs.length >= INTAKE_MIN_SHAREHOLDERS &&
@@ -568,11 +590,56 @@ export default function OnboardForm({
   const shsDocsOk =
     shs.length >= INTAKE_MIN_SHAREHOLDERS &&
     shs.every((s) => hasCompleteShareholderDocs(s));
-  const percentSum = shs.reduce((sum, s) => sum + (percentOf(s) ?? 0), 0);
+  const percentSum = sumSharePercents(shs.map((s) => s.percent));
   const percentOk =
     shs.length >= INTAKE_MIN_SHAREHOLDERS &&
     shs.every((s) => percentOf(s) != null) &&
     Math.abs(percentSum - 100) < 0.01;
+  const percentFormatted = formatSharePercent(percentSum);
+  const emptyPercentCount = shs.filter((s) => s.percent.trim() === "").length;
+  const invalidPercentCount = shs.filter(
+    (s) => s.percent.trim() !== "" && percentOf(s) == null
+  ).length;
+  const percentSummary = (() => {
+    if (invalidPercentCount > 0) {
+      return {
+        tone: "text-red-600",
+        text: "กรุณาระบุสัดส่วนหุ้นเป็นตัวเลข 0–100",
+      };
+    }
+    if (percentOk) {
+      return {
+        tone: "text-emerald-600",
+        text: "✓ สัดส่วนหุ้นรวม 100% ถูกต้อง",
+      };
+    }
+    const over = percentSum - 100;
+    if (over > 0.01) {
+      return {
+        tone: "text-red-600",
+        text: `สัดส่วนหุ้นรวม ${percentFormatted}% — เกิน ${formatSharePercent(over)}%`,
+      };
+    }
+    if (emptyPercentCount > 0) {
+      if (Math.abs(over) <= 0.01) {
+        return {
+          tone: "text-red-600",
+          text: "สัดส่วนรวมครบ 100% แล้ว แต่ยังมีผู้ถือหุ้นที่ไม่ได้ระบุสัดส่วน — กรุณาปรับสัดส่วนเดิมหรือลบรายชื่อ",
+        };
+      }
+      const remaining = formatSharePercent(100 - percentSum);
+      return {
+        tone: "text-amber-700",
+        text: `สัดส่วนหุ้นรวม ${percentFormatted}% · เหลืออีก ${remaining}%${
+          emptyPercentCount > 1 ? ` สำหรับอีก ${emptyPercentCount} ท่าน` : ""
+        }`,
+      };
+    }
+    return {
+      tone: "text-red-600",
+      text: `สัดส่วนหุ้นรวม ${percentFormatted}% — ต้องเท่ากับ 100%`,
+    };
+  })();
   const shsDone = shsInfoOk && percentOk;
   const steps = [
     { label: "ชื่อบริษัท", done: Boolean(f.name_th.trim()) && Boolean(f.name_en.trim()) },
@@ -648,7 +715,7 @@ export default function OnboardForm({
     }
   }
 
-  function stepError(n: number): string {
+  function stepError(n: number, values: Sh[] = shs): string {
     switch (n) {
       case 0:
         if (!f.name_th.trim() || !f.name_en.trim())
@@ -660,15 +727,33 @@ export default function OnboardForm({
         if (!companyHouse.path) return "กรุณาแนบสำเนาทะเบียนบ้านของที่ตั้งบริษัท (ไฟล์ที่ 1 จาก 2)";
         if (!companyMap.path) return "กรุณาแนบภาพหน้าจอแผนที่ Google Maps (ไฟล์ที่ 2 จาก 2)";
         return "";
-      case 2:
-        if (shs.length < INTAKE_MIN_SHAREHOLDERS)
+      case 2: {
+        if (values.length < INTAKE_MIN_SHAREHOLDERS)
           return `กรุณาระบุผู้ถือหุ้นอย่างน้อย ${INTAKE_MIN_SHAREHOLDERS} ท่าน`;
-        if (!shsInfoOk)
+        const infoOk =
+          values.length >= INTAKE_MIN_SHAREHOLDERS &&
+          values.every(
+            (s) =>
+              s.name.trim() &&
+              s.phone.trim() &&
+              emailOk(s.email) &&
+              percentOf(s) != null
+          );
+        if (!infoOk)
           return "กรุณากรอกชื่อ หมายเลขโทรศัพท์ อีเมล และสัดส่วนหุ้นของผู้ถือหุ้นให้ครบ";
-        if (!percentOk) return "สัดส่วนหุ้นรวมต้องเท่ากับ 100%";
-        if (!shsDocsOk)
+        const total = sumSharePercents(values.map((s) => s.percent));
+        const pctOk =
+          values.length >= INTAKE_MIN_SHAREHOLDERS &&
+          values.every((s) => percentOf(s) != null) &&
+          Math.abs(total - 100) < 0.01;
+        if (!pctOk) return "สัดส่วนหุ้นรวมต้องเท่ากับ 100%";
+        const docsOk =
+          values.length >= INTAKE_MIN_SHAREHOLDERS &&
+          values.every((s) => hasCompleteShareholderDocs(s));
+        if (!docsOk)
           return "กรุณาแนบเอกสารผู้ถือหุ้นให้ครบ 3 ไฟล์ต่อท่าน (บัตรประจำตัวประชาชน ด้านหน้าและด้านหลัง และทะเบียนบ้าน)";
         return "";
+      }
       case 3:
         if (!f.contact_name.trim() || !f.contact_phone.trim() || !emailOk(f.contact_email))
           return "กรุณากรอกชื่อ หมายเลขโทรศัพท์ และอีเมลของผู้ติดต่อให้ครบ";
@@ -697,7 +782,21 @@ export default function OnboardForm({
   }
 
   function nextStep() {
-    const message = stepError(step);
+    let values = shs;
+    if (step === 2) {
+      const result = autofillRemainingPercent(shs.map((s) => s.percent));
+      if (result) {
+        const target = shs[result.index];
+        if (target) {
+          values = shs.map((s) =>
+            s.key === target.key ? { ...s, percent: result.value } : s
+          );
+          setShs(values);
+          setAutoFilledKey(target.key);
+        }
+      }
+    }
+    const message = stepError(step, values);
     if (message) {
       setError(message);
       setShowMissing(true);
@@ -727,6 +826,7 @@ export default function OnboardForm({
     setCompanyMap(draft.companyMap);
     setMapDesc(draft.mapDesc);
     setShs(draft.shs.length ? draft.shs : [newSh(), newSh()]);
+    setAutoFilledKey(null);
     setStep(Math.min(draft.step, 3));
     setRestorePrompt(null);
     setDraftChecked(true);
@@ -868,6 +968,7 @@ export default function OnboardForm({
 
   function removeShareholder(sh: Sh) {
     setUploadError(null);
+    setAutoFilledKey(null);
     void deleteStoredFile(sh.idCardFrontPath);
     void deleteStoredFile(sh.idCardBackPath);
     void deleteStoredFile(sh.houseRegPath);
@@ -1295,7 +1396,7 @@ export default function OnboardForm({
             <SectionTitle step="3" done={secDone[2]}>
               ข้อมูลผู้ถือหุ้นและกรรมการ <span className="text-sm font-normal text-neutral-500">({shs.length}/{INTAKE_MAX_SHAREHOLDERS})</span>
             </SectionTitle>            {shs.length < INTAKE_MAX_SHAREHOLDERS && (
-              <button type="button" className="btn py-2 text-sm" onClick={() => setShs((p) => [...p, newSh()])}>
+              <button type="button" className="btn py-2 text-sm" onClick={addShareholder}>
                 + เพิ่มรายชื่อ
               </button>
             )}
@@ -1315,6 +1416,11 @@ export default function OnboardForm({
                   >
                     {shDocCount(s)}/3 ไฟล์
                   </span>
+                  {autoFilledKey === s.key && (
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                      เติมอัตโนมัติ
+                    </span>
+                  )}
                 </div>
                 {shs.length > INTAKE_MIN_SHAREHOLDERS && (
                   <button type="button" className="text-[13px] text-neutral-500 hover:text-red-600" onClick={() => removeShareholder(s)}>
@@ -1326,7 +1432,20 @@ export default function OnboardForm({
                 <Field label="ชื่อ–นามสกุล" required missing={showMissing && !s.name.trim()} value={s.name} onChange={(v) => setSh(s.key, { name: v })} />
                 <Field label="โทรศัพท์" required missing={showMissing && !s.phone.trim()} inputMode="tel" value={s.phone} onChange={(v) => setSh(s.key, { phone: v })} hint="DBD จะส่งรหัสยืนยันไปยังหมายเลขนี้" />
                 <Field label="อีเมล" required missing={showMissing && !emailOk(s.email)} inputMode="email" value={s.email} onChange={(v) => setSh(s.key, { email: v })} />
-                <Field label="สัดส่วนหุ้น (%)" required missing={showMissing && percentOf(s) == null} inputMode="decimal" value={s.percent} onChange={(v) => setSh(s.key, { percent: v })} hint="สัดส่วนรวมต้องเท่ากับ 100%" />
+                <Field
+                  label="สัดส่วนหุ้น (%)"
+                  required
+                  missing={showMissing && percentOf(s) == null}
+                  inputMode="decimal"
+                  value={s.percent}
+                  onChange={(v) => setSh(s.key, { percent: v })}
+                  onBlur={() => autofillOnBlur(s)}
+                  hint={
+                    autoFilledKey === s.key
+                      ? "เติมอัตโนมัติจากส่วนที่เหลือ · แก้ไขได้"
+                      : "สัดส่วนรวมต้องเท่ากับ 100%"
+                  }
+                />
               </div>
               <label className="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" checked={s.isDirector} onChange={(e) => setSh(s.key, { isDirector: e.target.checked })} />
@@ -1409,10 +1528,12 @@ export default function OnboardForm({
               </div>
             </div>
           ))}
-          <p className={`text-[13px] font-medium ${percentOk ? "text-emerald-600" : "text-neutral-500"}`}>
-            {percentOk
-              ? "✓ สัดส่วนหุ้นรวม 100% ถูกต้อง"
-              : `สัดส่วนหุ้นรวม ${percentSum.toFixed(2).replace(/\.?0+$/, "")}% — ต้องเท่ากับ 100%`}
+          <p
+            role="status"
+            aria-live="polite"
+            className={`text-[13px] font-medium ${percentSummary.tone}`}
+          >
+            {percentSummary.text}
           </p>
         </section>
         </div>
