@@ -51,20 +51,77 @@ function newSh(): Sh {
   };
 }
 
+function shDocCount(s: Sh): number {
+  const { front, back } = shareholderIdDocs(s);
+  return [front, back, s.houseRegPath].filter(Boolean).length;
+}
+
+/** Small thumbnail/link tile used in the review step. */
+function DocTile({ label, path, href }: { label: string; path: string; href: string }) {
+  const isImage = /\.(png|jpe?g|webp)$/i.test(path);
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group overflow-hidden rounded-lg border border-neutral-200 bg-white transition-colors hover:border-neutral-300"
+    >
+      {isImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={href} alt={label} className="h-24 w-full object-cover" loading="lazy" />
+      ) : (
+        <div className="flex h-24 items-center justify-center bg-neutral-50 text-xs font-semibold text-neutral-500">
+          PDF
+        </div>
+      )}
+      <div className="truncate px-2 py-1.5 text-[11px] text-neutral-600 group-hover:text-neutral-900" title={label}>
+        {label}
+      </div>
+    </a>
+  );
+}
+
 const WIZARD_STEPS = [
   { label: "ข้อมูลบริษัท", short: "บริษัท" },
   { label: "ที่ตั้งและเอกสารบริษัท", short: "ที่ตั้ง" },
   { label: "ผู้ถือหุ้นและเอกสาร", short: "ผู้ถือหุ้น" },
-  { label: "ผู้ติดต่อและลายเซ็น", short: "ติดต่อ" },
+  { label: "ผู้ติดต่อและลายมือชื่อ", short: "ติดต่อ" },
   { label: "ตรวจสอบและส่ง", short: "ตรวจสอบ" },
 ] as const;
 
-function mimeFor(file: File): string {  if (file.type) return file.type;
+function mimeFor(file: File): string {
+  if (file.type) {
+    const type = file.type.toLowerCase();
+    return type === "image/jpg" || type === "image/pjpeg" ? "image/jpeg" : type;
+  }
   const l = file.name.toLowerCase();
   if (l.endsWith(".pdf")) return "application/pdf";
   if (l.endsWith(".png")) return "image/png";
   if (l.endsWith(".webp")) return "image/webp";
-  return "image/jpeg";
+  if (l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".jpe")) return "image/jpeg";
+  return "";
+}
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const ALLOWED_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const ALLOWED_UPLOAD_EXTENSIONS = ["jpg", "jpeg", "jpe", "png", "webp", "pdf"];
+
+function validateUpload(file: File): string | null {
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  if (ext === "heic" || ext === "heif") {
+    return "ไม่รองรับไฟล์ HEIC — กรุณาแปลงเป็น JPG หรือบันทึกภาพหน้าจอก่อนแนบ";
+  }
+  if (ext && !ALLOWED_UPLOAD_EXTENSIONS.includes(ext)) {
+    return "รองรับเฉพาะไฟล์ JPG, PNG, WebP และ PDF";
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return "ไฟล์มีขนาดเกิน 10 MB — กรุณาลดขนาดไฟล์หรือบันทึกภาพหน้าจอใหม่";
+  }
+  const type = file.type || mimeFor(file);
+  if (!ALLOWED_UPLOAD_TYPES.includes(type)) {
+    return "รองรับเฉพาะไฟล์ JPG, PNG, WebP และ PDF";
+  }
+  return null;
 }
 
 function SectionTitle({ step, done, children }: { step: string; done?: boolean; children: React.ReactNode }) {
@@ -125,6 +182,8 @@ function Field({
   onChange,
   placeholder,
   hint,
+  missing,
+  inputMode,
   type = "text",
 }: {
   label: string;
@@ -133,14 +192,25 @@ function Field({
   onChange: (v: string) => void;
   placeholder?: string;
   hint?: React.ReactNode;
+  missing?: boolean;
+  inputMode?: "text" | "tel" | "email" | "numeric" | "decimal";
   type?: string;
 }) {
   return (
-    <label className="block">
-      <span className="mb-1 block text-sm font-medium text-neutral-700">
+    <label className="block" data-missing={missing ? "true" : undefined}>
+      <span className={`mb-1 block text-sm font-medium ${missing ? "text-red-700" : "text-neutral-700"}`}>
         {label} {required ? <span className="text-red-500">*</span> : <span className="text-neutral-500">(ไม่บังคับ)</span>}
       </span>
-      <input className="input text-base sm:text-sm" type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <input
+        className={`input text-base sm:text-sm ${missing ? "border-red-400 bg-red-50/40" : ""}`}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        inputMode={inputMode}
+        aria-invalid={missing || undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {missing && <p className="mt-1 text-[12px] font-medium text-red-600">กรุณากรอกข้อมูลในช่องนี้</p>}
       {hint && <Hint>{hint}</Hint>}
     </label>
   );
@@ -155,6 +225,9 @@ function UploadBox({
   previewHref,
   busy,
   accept,
+  missing,
+  error,
+  onExample,
   onPick,
   onRemove,
 }: {
@@ -166,41 +239,101 @@ function UploadBox({
   previewHref: string;
   busy: boolean;
   accept: string;
+  missing?: boolean;
+  error?: string | null;
+  onExample?: () => void;
   onPick: (file: File) => void;
   onRemove: () => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
-  const formats = accept.includes("pdf") ? "JPG / PNG / WebP / PDF" : "JPG / PNG / WebP";
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const formats = accept.includes("pdf") ? "JPG, PNG, WebP หรือ PDF" : "JPG, PNG หรือ WebP";
   const hasFile = Boolean(path);
   const isImage = /\.(png|jpe?g|webp)$/i.test(path || uploadedName);
+  const showRequiredError = Boolean(missing) && !hasFile;
+  const pick = (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    if (f) onPick(f);
+    input.value = "";
+  };
   return (
-    <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-3">
-      <div className="flex items-center gap-2">
+    <div
+      data-missing={showRequiredError ? "true" : undefined}
+      className={`rounded-xl border p-3 transition-colors ${
+        showRequiredError
+          ? "border-red-300 bg-red-50/50"
+          : hasFile
+            ? "border-emerald-200 bg-emerald-50/30"
+            : "border-dashed border-neutral-300 bg-neutral-50"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-neutral-800">
+            {label} {required && <span className="text-red-500">*</span>}
+          </p>
+          {hint && <Hint>{hint}</Hint>}
+        </div>
+        {hasFile && (
+          <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+            ✓ แนบแล้ว
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="btn shrink-0 px-3 py-2.5 text-sm sm:py-2"
+          className="btn px-3 py-2 text-sm"
           onClick={() => ref.current?.click()}
           disabled={busy}
         >
           {busy ? "กำลังอัปโหลด…" : hasFile ? "เปลี่ยนไฟล์" : "แนบไฟล์"}
         </button>
-        <span className="text-sm font-medium text-neutral-800">
-          {label} {required && <span className="text-red-500">*</span>}
-        </span>
+        <button
+          type="button"
+          className="btn px-3 py-2 text-sm sm:hidden"
+          onClick={() => cameraRef.current?.click()}
+          disabled={busy}
+        >
+          ถ่ายรูป
+        </button>
+        {onExample && (
+          <button
+            type="button"
+            onClick={onExample}
+            className="ml-auto text-[13px] font-medium text-blue-700 hover:underline"
+          >
+            ดูตัวอย่าง
+          </button>
+        )}
       </div>
+
+      <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-500">
+        1 ไฟล์ · {formats} · ไม่เกิน 10 MB
+      </p>
+
+      <input ref={ref} type="file" accept={accept} className="hidden" onChange={(e) => pick(e.currentTarget)} />
       <input
-        ref={ref}
+        ref={cameraRef}
         type="file"
         accept={accept}
+        capture="environment"
         className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onPick(f);
-          e.target.value = "";
-        }}
+        onChange={(e) => pick(e.currentTarget)}
       />
-      {hint && <Hint>{hint}</Hint>}
-      {hasFile ? (
+
+      {showRequiredError && (
+        <p className="mt-2 text-[13px] font-medium text-red-600">ยังไม่ได้แนบเอกสารนี้</p>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-2 text-[13px] font-medium text-red-600">
+          {error}
+        </p>
+      )}
+
+      {hasFile && (
         <div className="mt-2 flex items-center gap-3 rounded-lg border border-neutral-200 bg-white p-2">
           {isImage ? (
             <a href={previewHref} target="_blank" rel="noopener noreferrer" className="shrink-0">
@@ -245,8 +378,6 @@ function UploadBox({
             ลบ
           </button>
         </div>
-      ) : (
-        <p className="mt-1 text-xs text-neutral-500">{formats} · สูงสุด 10 MB</p>
       )}
     </div>
   );
@@ -375,10 +506,12 @@ export default function OnboardForm({
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
+  const [uploadError, setUploadError] = useState<{ kind: string; message: string } | null>(null);
   const [ref, setRef] = useState<string | null>(null);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [exampleTab, setExampleTab] = useState<ExampleTab | null>(null);
   const [step, setStep] = useState(0);
+  const [showMissing, setShowMissing] = useState(false);
   const [draftChecked, setDraftChecked] = useState(false);
   const [restorePrompt, setRestorePrompt] = useState<StoredOnboardDraft | null>(null);
 
@@ -447,7 +580,7 @@ export default function OnboardForm({
     { label: "ทะเบียนบ้าน", done: Boolean(companyHouse.path) },
     { label: "แผนที่", done: Boolean(companyMap.path) },
     { label: "ผู้ถือหุ้น", done: shsDone },
-    { label: "บัตร ปชช. + ทะเบียนบ้าน", done: shsDocsOk },
+    { label: "บัตรประจำตัวประชาชน + ทะเบียนบ้าน", done: shsDocsOk },
     {
       label: "ผู้ติดต่อ",
       done: Boolean(f.contact_name.trim()) && Boolean(f.contact_phone.trim()) && emailOk(f.contact_email),
@@ -459,6 +592,29 @@ export default function OnboardForm({
   ];
   const doneCount = steps.filter((s) => s.done).length;
   const allDone = doneCount === steps.length;
+  const dataDone = [steps[0], steps[1], steps[4], steps[6], steps[7]].filter((s) => s.done).length;
+  const dataTotal = 5;
+  const docTotal = 2 + shs.length * 3;
+  const docDone =
+    (companyHouse.path ? 1 : 0) +
+    (companyMap.path ? 1 : 0) +
+    shs.reduce((sum, s) => sum + shDocCount(s), 0);
+  const docComplete = docDone >= docTotal;
+  const signatureMissing = showMissing && !signatureDataUrl && !initial?.signature_path;
+  const consentMissing = showMissing && !consent;
+  const reviewDocs = [
+    companyHouse.path ? { label: "สำเนาทะเบียนบ้าน (ที่ตั้งบริษัท)", path: companyHouse.path } : null,
+    companyMap.path ? { label: "ภาพหน้าจอแผนที่ Google Maps", path: companyMap.path } : null,
+    ...shs.flatMap((s, i) => {
+      const { front, back } = shareholderIdDocs(s);
+      const who = s.name || `ผู้ถือหุ้นลำดับที่ ${i + 1}`;
+      return [
+        front ? { label: `บัตรประจำตัวประชาชน (ด้านหน้า) — ${who}`, path: front } : null,
+        back ? { label: `บัตรประจำตัวประชาชน (ด้านหลัง) — ${who}`, path: back } : null,
+        s.houseRegPath ? { label: `สำเนาทะเบียนบ้าน — ${who}`, path: s.houseRegPath } : null,
+      ];
+    }),
+  ].filter((doc): doc is { label: string; path: string } => Boolean(doc));
   const secDone = [
     steps[0].done && steps[1].done,
     steps[2].done && steps[3].done,
@@ -501,23 +657,23 @@ export default function OnboardForm({
         if (!f.company_phone.trim()) return "กรุณากรอกหมายเลขโทรศัพท์ของบริษัท";
         return "";
       case 1:
-        if (!companyHouse.path) return "กรุณาแนบสำเนาทะเบียนบ้านของที่ตั้งบริษัท";
-        if (!companyMap.path) return "กรุณาแนบภาพแผนที่ Google Maps";
+        if (!companyHouse.path) return "กรุณาแนบสำเนาทะเบียนบ้านของที่ตั้งบริษัท (ไฟล์ที่ 1 จาก 2)";
+        if (!companyMap.path) return "กรุณาแนบภาพหน้าจอแผนที่ Google Maps (ไฟล์ที่ 2 จาก 2)";
         return "";
       case 2:
         if (shs.length < INTAKE_MIN_SHAREHOLDERS)
-          return `กรุณากรอกผู้ถือหุ้นอย่างน้อย ${INTAKE_MIN_SHAREHOLDERS} ท่าน`;
+          return `กรุณาระบุผู้ถือหุ้นอย่างน้อย ${INTAKE_MIN_SHAREHOLDERS} ท่าน`;
         if (!shsInfoOk)
-          return "กรุณากรอกชื่อ เบอร์โทร อีเมล และสัดส่วนหุ้นของผู้ถือหุ้นให้ครบ";
-        if (!percentOk) return "สัดส่วนหุ้นรวมต้องเป็น 100%";
+          return "กรุณากรอกชื่อ หมายเลขโทรศัพท์ อีเมล และสัดส่วนหุ้นของผู้ถือหุ้นให้ครบ";
+        if (!percentOk) return "สัดส่วนหุ้นรวมต้องเท่ากับ 100%";
         if (!shsDocsOk)
-          return "กรุณาแนบเอกสารผู้ถือหุ้นให้ครบ (บัตรด้านหน้า/ด้านหลัง และทะเบียนบ้าน)";
+          return "กรุณาแนบเอกสารผู้ถือหุ้นให้ครบ 3 ไฟล์ต่อท่าน (บัตรประจำตัวประชาชน ด้านหน้าและด้านหลัง และทะเบียนบ้าน)";
         return "";
       case 3:
         if (!f.contact_name.trim() || !f.contact_phone.trim() || !emailOk(f.contact_email))
-          return "กรุณากรอกชื่อ เบอร์โทร และอีเมลของผู้ติดต่อให้ครบ";
+          return "กรุณากรอกชื่อ หมายเลขโทรศัพท์ และอีเมลของผู้ติดต่อให้ครบ";
         if (!signatureDataUrl && !initial?.signature_path)
-          return "กรุณาลงลายมือชื่อเพื่อยืนยันข้อมูล";
+          return "กรุณาลงลายมือชื่อก่อนดำเนินการต่อ";
         if (!consent) return "กรุณายืนยันความยินยอม (PDPA)";
         return "";
       default:
@@ -536,6 +692,7 @@ export default function OnboardForm({
   function goToStep(target: number) {
     if (!canJumpTo(target)) return;
     setError("");
+    setShowMissing(false);
     setStep(target);
   }
 
@@ -543,14 +700,22 @@ export default function OnboardForm({
     const message = stepError(step);
     if (message) {
       setError(message);
+      setShowMissing(true);
+      window.setTimeout(() => {
+        const container = document.getElementById(`onboard-step-${step}`);
+        const target = container?.querySelector<HTMLElement>('[data-missing="true"]');
+        target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
       return;
     }
     setError("");
+    setShowMissing(false);
     setStep((s) => Math.min(s + 1, WIZARD_STEPS.length - 1));
   }
 
   function prevStep() {
     setError("");
+    setShowMissing(false);
     setStep((s) => Math.max(s - 1, 0));
   }
 
@@ -590,9 +755,9 @@ export default function OnboardForm({
       body: JSON.stringify({ kind, fileName, contentType, size: blob.size }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; path?: string; error?: string };
-    if (!res.ok || !data.url || !data.path) throw new Error(data.error || "แนบไฟล์ไม่สำเร็จ");
+    if (!res.ok || !data.url || !data.path) throw new Error(data.error || "แนบไฟล์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     const put = await fetch(data.url, { method: "PUT", headers: { "Content-Type": contentType }, body: blob });
-    if (!put.ok) throw new Error("อัปโหลดไปที่เซิร์ฟเวอร์ไม่สำเร็จ");
+    if (!put.ok) throw new Error("อัปโหลดไฟล์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     return data.path;
   }
 
@@ -615,6 +780,12 @@ export default function OnboardForm({
   }
 
   async function pick(kind: string, file: File) {
+    setError("");
+    const problem = validateUpload(file);
+    if (problem) {
+      setUploadError({ kind, message: problem });
+      return;
+    }
     const previous =
       kind === "company_house"
         ? companyHouse.path
@@ -623,54 +794,66 @@ export default function OnboardForm({
           : "";
     setUploading(kind);
     setError("");
+    setUploadError(null);
     try {
       const path = await upload(kind, file, file.name, mimeFor(file));
       if (kind === "company_house") setCompanyHouse({ path, name: file.name });
       else if (kind === "company_map") setCompanyMap({ path, name: file.name });
       if (previous && previous !== path) void deleteStoredFile(previous);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ");
+      setUploadError({ kind, message: e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" });
     } finally {
       setUploading("");
     }
   }
 
   async function pickShFile(sh: Sh, side: "front" | "back" | "house", file: File) {
+    setError("");
+    const kind = `${sh.key}:${side}`;
+    const problem = validateUpload(file);
+    if (problem) {
+      setUploadError({ kind, message: problem });
+      return;
+    }
     const previous =
       side === "front"
         ? sh.idCardFrontPath
         : side === "back"
           ? sh.idCardBackPath
           : sh.houseRegPath;
-    setUploading(`${sh.key}:${side}`);
+    setUploading(kind);
     setError("");
+    setUploadError(null);
     try {
-      const kind = side === "house" ? "shareholder_house" : `shareholder_id_${side}`;
-      const path = await upload(kind, file, file.name, mimeFor(file));
+      const uploadKind = side === "house" ? "shareholder_house" : `shareholder_id_${side}`;
+      const path = await upload(uploadKind, file, file.name, mimeFor(file));
       if (side === "front") setSh(sh.key, { idCardFrontPath: path, idCardFrontName: file.name });
       else if (side === "back") setSh(sh.key, { idCardBackPath: path, idCardBackName: file.name });
       else setSh(sh.key, { houseRegPath: path, houseRegName: file.name });
       if (previous && previous !== path) void deleteStoredFile(previous);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ");
+      setUploadError({ kind, message: e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" });
     } finally {
       setUploading("");
     }
   }
 
   function removeCompanyHouse() {
+    setUploadError(null);
     const previous = companyHouse.path;
     setCompanyHouse({ path: "", name: "" });
     void deleteStoredFile(previous);
   }
 
   function removeCompanyMap() {
+    setUploadError(null);
     const previous = companyMap.path;
     setCompanyMap({ path: "", name: "" });
     void deleteStoredFile(previous);
   }
 
   function removeShFile(sh: Sh, side: "front" | "back" | "house") {
+    setUploadError(null);
     const previous =
       side === "front"
         ? sh.idCardFrontPath
@@ -684,6 +867,7 @@ export default function OnboardForm({
   }
 
   function removeShareholder(sh: Sh) {
+    setUploadError(null);
     void deleteStoredFile(sh.idCardFrontPath);
     void deleteStoredFile(sh.idCardBackPath);
     void deleteStoredFile(sh.houseRegPath);
@@ -777,14 +961,14 @@ export default function OnboardForm({
       signedAt: submittedAt,
       consentAt: consent ? submittedAt : null,
       docs: [
-        companyHouse.name ? { label: "ทะเบียนบ้าน (ที่ตั้งบริษัท)" } : { label: "" },
-        companyMap.name ? { label: "ภาพแผนที่ Google Maps" } : { label: "" },
-        ...shs.flatMap((s) => {
-          const who = s.name || "ผู้ถือหุ้น";
+        companyHouse.name ? { label: "สำเนาทะเบียนบ้าน (ที่ตั้งบริษัท)" } : { label: "" },
+        companyMap.name ? { label: "ภาพหน้าจอแผนที่ Google Maps" } : { label: "" },
+        ...shs.flatMap((s, i) => {
+          const who = s.name || `ผู้ถือหุ้นลำดับที่ ${i + 1}`;
           return [
-            { label: `บัตรประชาชนด้านหน้า — ${who}` },
-            { label: `บัตรประชาชนด้านหลัง — ${who}` },
-            { label: `ทะเบียนบ้าน — ${who}` },
+            { label: `บัตรประจำตัวประชาชน (ด้านหน้า) — ${who}` },
+            { label: `บัตรประจำตัวประชาชน (ด้านหลัง) — ${who}` },
+            { label: `สำเนาทะเบียนบ้าน — ${who}` },
           ];
         }),
       ].filter((d) => d.label),
@@ -794,11 +978,11 @@ export default function OnboardForm({
       <main className="mx-auto max-w-3xl space-y-4 px-4 py-8">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-            ✓ ส่งข้อมูลเรียบร้อยแล้ว — เก็บหลักฐานนี้ไว้ได้เลย
+            ✓ ส่งข้อมูลเรียบร้อยแล้ว — กรุณาเก็บหลักฐานนี้ไว้
           </div>
           <div className="flex gap-2">
             <button className="btn-primary" onClick={() => window.print()}>
-              ดาวน์โหลด PDF
+              บันทึกเป็น PDF
             </button>
           </div>
         </div>
@@ -836,7 +1020,7 @@ export default function OnboardForm({
             ต้องการดำเนินการต่อหรือเริ่มใหม่?
           </p>
           <p className="rounded bg-neutral-50 px-2.5 py-2 text-[13px] leading-relaxed text-neutral-600">
-            เพื่อความปลอดภัย ลายเซ็นและความยินยอมต้องยืนยันใหม่
+            เพื่อความปลอดภัย ลายมือชื่อและความยินยอมต้องยืนยันใหม่
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" onClick={resumeDraft}>
@@ -862,7 +1046,10 @@ export default function OnboardForm({
         <div>
           <h1 className="text-xl font-bold">แบบฟอร์มจดทะเบียนบริษัท</h1>
           <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
-            {branding.firmName} · {WIZARD_STEPS.length} ขั้นตอน · ใช้เวลาประมาณ 3 นาที · ข้อมูลของท่านจะถูกเก็บเป็นความลับ
+            {branding.firmName} · สำหรับจดทะเบียนกับกรมพัฒนาธุรกิจการค้า (DBD)
+          </p>
+          <p className="text-[12px] leading-relaxed text-neutral-500">
+            {WIZARD_STEPS.length} ขั้นตอน · ใช้เวลาประมาณ 5–10 นาที · ข้อมูลของท่านจะถูกเก็บเป็นความลับ
           </p>
         </div>
       </header>
@@ -915,50 +1102,81 @@ export default function OnboardForm({
       </nav>
 
       <div className="space-y-4">
-        <div className={step === 0 ? "space-y-4" : "hidden"}>
-        <section className="card space-y-3">
-          <div>
-            <h2 className="text-base font-semibold">ก่อนเริ่ม — เตรียมเอกสาร 4 รายการ</h2>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
-              เตรียมไฟล์ให้พร้อมก่อนกรอก จะช่วยให้ใช้เวลาน้อยลง
-            </p>
+        <div id="onboard-step-0" className={step === 0 ? "space-y-4" : "hidden"}>
+        <section className="card space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">เตรียมเอกสารให้พร้อม</h2>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-600">
+                เตรียมไฟล์ให้พร้อมก่อนเริ่ม เพื่อความรวดเร็วในการกรอก
+              </p>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                docComplete ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+              }`}
+            >
+              {docComplete ? `✓ ครบ ${docTotal} ไฟล์` : `รวม ${docTotal} ไฟล์`}
+            </span>
           </div>
-          <ol className="space-y-2 text-sm leading-relaxed text-neutral-700">
-            <li className="flex gap-2">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">1</span>
-              <span><strong className="font-semibold text-neutral-900">ชื่อบริษัท (ไทย + อังกฤษ)</strong> พร้อมอีเมลและหมายเลขโทรศัพท์ของบริษัท</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">2</span>
-              <span>
-                <strong className="font-semibold text-neutral-900">บัตรประจำตัวประชาชนของผู้ถือหุ้นทุกท่าน</strong>{" "}
-                ต้องแนบ <strong className="font-semibold text-neutral-900">ทั้งด้านหน้าและด้านหลัง</strong>{" "}
-                (อย่างน้อย 2 ท่าน) พร้อมเบอร์โทรและอีเมลของแต่ละท่าน
-              </span>
-            </li>
-            <li className="flex gap-2">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">3</span>
-              <span><strong className="font-semibold text-neutral-900">ทะเบียนบ้านของผู้ถือหุ้นทุกท่าน</strong> หน้าที่มีชื่อผู้ถือหุ้น</span>
-            </li>
-            <li className="flex gap-2">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">4</span>
-              <span><strong className="font-semibold text-neutral-900">ทะเบียนบ้านที่ตั้งบริษัท</strong> และภาพแผนที่จาก Google Maps</span>
-            </li>
-          </ol>
 
-          <div className="space-y-1.5">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-neutral-800">เอกสารบริษัท</h3>
+                <span className="text-[11px] font-medium text-neutral-500">2 ไฟล์</span>
+              </div>
+              <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-neutral-600">
+                <li className="flex gap-2">
+                  <span className="text-neutral-400">•</span>
+                  <span>สำเนาทะเบียนบ้าน (ที่ตั้งบริษัท)</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-neutral-400">•</span>
+                  <span>ภาพหน้าจอแผนที่ Google Maps</span>
+                </li>
+              </ul>
+            </div>
+            <div className="rounded-lg border border-neutral-200 bg-neutral-50/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-neutral-800">เอกสารผู้ถือหุ้น</h3>
+                <span className="text-[11px] font-medium text-neutral-500">3 ไฟล์ต่อท่าน</span>
+              </div>
+              <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-neutral-600">
+                <li className="flex gap-2">
+                  <span className="text-neutral-400">•</span>
+                  <span>บัตรประจำตัวประชาชน (ด้านหน้า)</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-neutral-400">•</span>
+                  <span>บัตรประจำตัวประชาชน (ด้านหลัง)</span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="text-neutral-400">•</span>
+                  <span>สำเนาทะเบียนบ้าน (หน้าที่ปรากฏชื่อผู้ถือหุ้น)</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 rounded-lg bg-neutral-50 px-3 py-2.5 text-[12px] leading-relaxed text-neutral-600">
+            <p>
+              ผู้ถือหุ้น <strong className="font-semibold text-neutral-800">2 ท่าน ใช้ 8 ไฟล์</strong> · 3 ท่าน ใช้ 11 ไฟล์ · เพิ่มท่านละ 3 ไฟล์
+            </p>
+            <p>JPG, PNG, WebP หรือ PDF · ไฟล์ละไม่เกิน 10 MB · ลงลายมือชื่อในแบบฟอร์ม ไม่ต้องเตรียมไฟล์</p>
+            <p>ผู้ถือหุ้นที่อยู่บ้านเดียวกันใช้สำเนาทะเบียนบ้านฉบับเดียวกันได้ โดยแนบในช่องของแต่ละท่าน</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               aria-haspopup="dialog"
               onClick={() => setExampleTab("front")}
-              className="flex w-full items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
+              className="btn py-2 text-sm"
             >
-              <span>ดูตัวอย่างเอกสารที่ต้องเตรียม</span>
-              <span className="text-neutral-400">→</span>
+              ดูตัวอย่างเอกสาร
             </button>
-            <p className="text-[13px] leading-relaxed text-neutral-600">
-              บัตรประชาชนต้องมีทั้งด้านหน้าและด้านหลัง — แตะเพื่อเปิดดูตัวอย่าง
-            </p>
+            <span className="text-[11px] text-neutral-500">บัตรประจำตัวประชาชนต้องไม่หมดอายุ</span>
           </div>
 
           {expiryHint() && (
@@ -966,36 +1184,53 @@ export default function OnboardForm({
               ⏳ {expiryHint()}
             </p>
           )}
-          <div className="flex items-center gap-3">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-200">
+
+          <div className="space-y-2 border-t border-neutral-100 pt-3">
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="font-medium text-neutral-600">ข้อมูลที่กรอก</span>
+              <span className="text-neutral-500">{dataDone}/{dataTotal}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
               <div
-                className="h-full rounded-full bg-emerald-500 transition-all"
-                style={{ width: `${(doneCount / steps.length) * 100}%` }}
+                className="h-full rounded-full bg-neutral-900 transition-all"
+                style={{ width: `${(dataDone / dataTotal) * 100}%` }}
               />
             </div>
-            <span className="shrink-0 text-xs font-medium text-neutral-600">
-              กรอกแล้ว {doneCount}/{steps.length}
-            </span>
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="font-medium text-neutral-600">เอกสารแนบ</span>
+              <span className={docComplete ? "font-medium text-emerald-600" : "text-neutral-500"}>
+                {docDone}/{docTotal}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
+              <div
+                className={`h-full rounded-full transition-all ${docComplete ? "bg-emerald-500" : "bg-blue-500"}`}
+                style={{ width: `${docTotal ? (docDone / docTotal) * 100 : 0}%` }}
+              />
+            </div>
           </div>
-          <p className="rounded bg-neutral-50 px-2.5 py-2 text-[13px] leading-relaxed text-neutral-600">{INTAKE_TIMELINE_NOTE}</p>
+
+          <p className="rounded bg-neutral-50 px-2.5 py-2 text-[12px] leading-relaxed text-neutral-600">
+            {INTAKE_TIMELINE_NOTE}
+          </p>
         </section>
 
         <section className="card space-y-3">
           <SectionTitle step="1" done={secDone[0]}>ส่วนที่ 1 — ข้อมูลนิติบุคคล</SectionTitle>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="ชื่อบริษัท (ภาษาไทย)" required value={f.name_th} onChange={(v) => set("name_th", v)} placeholder="บริษัท ตัวอย่าง จำกัด" />
-            <Field label="ชื่อบริษัท (ภาษาอังกฤษ)" required value={f.name_en} onChange={(v) => set("name_en", v)} placeholder="EXAMPLE CO., LTD." />
+            <Field label="ชื่อบริษัท (ภาษาไทย)" required missing={showMissing && !f.name_th.trim()} value={f.name_th} onChange={(v) => set("name_th", v)} placeholder="บริษัท ตัวอย่าง จำกัด" />
+            <Field label="ชื่อบริษัท (ภาษาอังกฤษ)" required missing={showMissing && !f.name_en.trim()} value={f.name_en} onChange={(v) => set("name_en", v)} placeholder="EXAMPLE CO., LTD." hint="ชื่อที่จะใช้จดทะเบียนกับ DBD" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="อีเมลของบริษัท" required value={f.company_email} onChange={(v) => set("company_email", v)} placeholder="info@company.co.th" />
-            <Field label="หมายเลขโทรศัพท์ของบริษัท" required value={f.company_phone} onChange={(v) => set("company_phone", v)} placeholder="02-000-0000" />
+            <Field label="อีเมลของบริษัท" required missing={showMissing && !emailOk(f.company_email)} inputMode="email" value={f.company_email} onChange={(v) => set("company_email", v)} placeholder="info@company.co.th" />
+            <Field label="หมายเลขโทรศัพท์ของบริษัท" required missing={showMissing && !f.company_phone.trim()} inputMode="tel" value={f.company_phone} onChange={(v) => set("company_phone", v)} placeholder="02-000-0000" />
           </div>
           <details className="rounded-lg border border-neutral-200 p-3">
-            <summary className="cursor-pointer text-sm font-medium text-neutral-600">ข้อมูลเพิ่มเติม (ถ้าทราบ)</summary>
+            <summary className="cursor-pointer text-sm font-medium text-neutral-600">ข้อมูลเพิ่มเติม (ถ้ามี)</summary>
             <div className="mt-2 grid gap-3 sm:grid-cols-3">
               <Field label="วันที่จดทะเบียน" type="date" value={f.reg_date} onChange={(v) => set("reg_date", v)} />
-              <Field label="ทุนจดทะเบียน" value={f.capital_registered} onChange={(v) => set("capital_registered", v)} placeholder="เช่น 1000000" />
-              <Field label="ทุนชำระแล้ว" value={f.capital_paid} onChange={(v) => set("capital_paid", v)} />
+              <Field label="ทุนจดทะเบียน" inputMode="numeric" value={f.capital_registered} onChange={(v) => set("capital_registered", v)} placeholder="เช่น 1000000" />
+              <Field label="ทุนชำระแล้ว" inputMode="numeric" value={f.capital_paid} onChange={(v) => set("capital_paid", v)} />
             </div>
             <div className="mt-3">
               <Field
@@ -1009,10 +1244,14 @@ export default function OnboardForm({
         </section>
         </div>
 
-        <div className={step === 1 ? "" : "hidden"}>
+        <div id="onboard-step-1" className={step === 1 ? "" : "hidden"}>
         <section id="company-docs" className="card scroll-mt-4 space-y-3">
-          <SectionTitle step="2" done={secDone[1]}>ส่วนที่ 2 — ที่ตั้งสถานประกอบการ</SectionTitle>
-          <p className="text-[13px] leading-relaxed text-neutral-600">แนบเอกสารให้ครบก็พอ — ไม่ต้องพิมพ์ที่อยู่ · รับ JPG/PNG/WebP/PDF ไม่เกิน 10MB</p>
+          <SectionTitle step="2" done={secDone[1]}>
+            ส่วนที่ 2 — ที่ตั้งสถานประกอบการ <span className="text-sm font-normal text-neutral-500">(2 ไฟล์)</span>
+          </SectionTitle>
+          <p className="text-[13px] leading-relaxed text-neutral-600">
+            แนบเอกสาร 2 ไฟล์ — ไม่ต้องพิมพ์ที่อยู่ · JPG, PNG, WebP หรือ PDF · ไฟล์ละไม่เกิน 10 MB
+          </p>
           <UploadBox
             label="สำเนาทะเบียนบ้าน (ที่ตั้งบริษัท)"
             required
@@ -1021,18 +1260,23 @@ export default function OnboardForm({
             path={companyHouse.path}
             previewHref={fileHref(companyHouse.path)}
             busy={uploading === "company_house"}
+            missing={showMissing && !companyHouse.path}
+            error={uploadError?.kind === "company_house" ? uploadError.message : null}
+            onExample={() => setExampleTab("house")}
             onPick={(file) => pick("company_house", file)}
             onRemove={removeCompanyHouse}
           />
           <UploadBox
-            label="ภาพแผนที่ Google Maps"
+            label="ภาพหน้าจอแผนที่ Google Maps"
             required
-            hint="เปิด Maps ขยายให้เห็นอาคารและซอย แล้วแคปหน้าจอ"
+            hint="เปิด Google Maps ขยายให้เห็นอาคารและซอย แล้วบันทึกภาพหน้าจอ"
             accept="image/jpeg,image/png,image/webp"
             uploadedName={companyMap.name}
             path={companyMap.path}
             previewHref={fileHref(companyMap.path)}
             busy={uploading === "company_map"}
+            missing={showMissing && !companyMap.path}
+            error={uploadError?.kind === "company_map" ? uploadError.message : null}
             onPick={(file) => pick("company_map", file)}
             onRemove={removeCompanyMap}
           />
@@ -1045,7 +1289,7 @@ export default function OnboardForm({
         </section>
         </div>
 
-        <div className={step === 2 ? "" : "hidden"}>
+        <div id="onboard-step-2" className={step === 2 ? "" : "hidden"}>
         <section id="shareholder-docs" className="card scroll-mt-4 space-y-4">
           <div className="flex items-center justify-between">
             <SectionTitle step="3" done={secDone[2]}>
@@ -1056,21 +1300,22 @@ export default function OnboardForm({
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-600">
-            <span>ใช้ยืนยันตัวตน DBD (อย่างน้อย {INTAKE_MIN_SHAREHOLDERS} ท่าน)</span>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setExampleTab("front")}
-              className="font-medium text-blue-700 hover:underline"
-            >
-              ดูตัวอย่างเอกสาร →
-            </button>
-          </div>
+          <p className="text-[13px] text-neutral-600">
+            ใช้สำหรับยืนยันตัวตนกับ DBD (อย่างน้อย {INTAKE_MIN_SHAREHOLDERS} ท่าน) · ท่านละ 3 ไฟล์
+          </p>
           {shs.map((s, i) => (
             <div key={s.key} className="space-y-3 rounded-lg border border-neutral-200 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-neutral-700">ผู้ถือหุ้น #{i + 1}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-neutral-700">ผู้ถือหุ้นลำดับที่ {i + 1}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      shDocCount(s) === 3 ? "bg-emerald-100 text-emerald-700" : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {shDocCount(s)}/3 ไฟล์
+                  </span>
+                </div>
                 {shs.length > INTAKE_MIN_SHAREHOLDERS && (
                   <button type="button" className="text-[13px] text-neutral-500 hover:text-red-600" onClick={() => removeShareholder(s)}>
                     ลบ
@@ -1078,10 +1323,10 @@ export default function OnboardForm({
                 )}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="ชื่อ–นามสกุล" required value={s.name} onChange={(v) => setSh(s.key, { name: v })} />
-                <Field label="โทรศัพท์" required value={s.phone} onChange={(v) => setSh(s.key, { phone: v })} hint="DBD ส่งรหัสยืนยันไปเบอร์นี้" />
-                <Field label="อีเมล" required value={s.email} onChange={(v) => setSh(s.key, { email: v })} />
-                <Field label="สัดส่วนหุ้น (%)" required value={s.percent} onChange={(v) => setSh(s.key, { percent: v })} hint="รวมทุกคนต้องเป็น 100%" />
+                <Field label="ชื่อ–นามสกุล" required missing={showMissing && !s.name.trim()} value={s.name} onChange={(v) => setSh(s.key, { name: v })} />
+                <Field label="โทรศัพท์" required missing={showMissing && !s.phone.trim()} inputMode="tel" value={s.phone} onChange={(v) => setSh(s.key, { phone: v })} hint="DBD จะส่งรหัสยืนยันไปยังหมายเลขนี้" />
+                <Field label="อีเมล" required missing={showMissing && !emailOk(s.email)} inputMode="email" value={s.email} onChange={(v) => setSh(s.key, { email: v })} />
+                <Field label="สัดส่วนหุ้น (%)" required missing={showMissing && percentOf(s) == null} inputMode="decimal" value={s.percent} onChange={(v) => setSh(s.key, { percent: v })} hint="สัดส่วนรวมต้องเท่ากับ 100%" />
               </div>
               <label className="flex items-center gap-1.5 text-sm">
                 <input type="checkbox" checked={s.isDirector} onChange={(e) => setSh(s.key, { isDirector: e.target.checked })} />
@@ -1090,7 +1335,7 @@ export default function OnboardForm({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium text-neutral-800">
-                    บัตรประชาชน (ด้านหน้า + ด้านหลัง) <span className="text-red-500">*</span>
+                    บัตรประจำตัวประชาชน (ด้านหน้าและด้านหลัง) <span className="text-red-500">*</span>
                   </span>
                   <button
                     type="button"
@@ -1102,28 +1347,32 @@ export default function OnboardForm({
                   </button>
                 </div>
                 <p className="rounded bg-blue-50 px-2.5 py-2 text-[13px] font-medium leading-relaxed text-blue-800">
-                  ต้องแนบ 2 ด้าน — ทั้งด้านหน้าและด้านหลัง (บัตรต้องยังไม่หมดอายุ)
+                  ต้องแนบทั้งด้านหน้าและด้านหลัง และบัตรต้องไม่หมดอายุ
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <UploadBox
-                    label="1. ด้านหน้า"
+                    label="ด้านหน้า"
                     required
                     accept="image/jpeg,image/png,image/webp,application/pdf"
                     uploadedName={s.idCardFrontName}
                     path={s.idCardFrontPath}
                     previewHref={fileHref(s.idCardFrontPath)}
                     busy={uploading === `${s.key}:front`}
+                    missing={showMissing && !s.idCardFrontPath}
+                    error={uploadError?.kind === `${s.key}:front` ? uploadError.message : null}
                     onPick={(file) => pickShFile(s, "front", file)}
                     onRemove={() => removeShFile(s, "front")}
                   />
                   <UploadBox
-                    label="2. ด้านหลัง"
+                    label="ด้านหลัง"
                     required
                     accept="image/jpeg,image/png,image/webp,application/pdf"
                     uploadedName={s.idCardBackName}
                     path={s.idCardBackPath}
                     previewHref={fileHref(s.idCardBackPath)}
                     busy={uploading === `${s.key}:back`}
+                    missing={showMissing && !s.idCardBackPath}
+                    error={uploadError?.kind === `${s.key}:back` ? uploadError.message : null}
                     onPick={(file) => pickShFile(s, "back", file)}
                     onRemove={() => removeShFile(s, "back")}
                   />
@@ -1143,15 +1392,17 @@ export default function OnboardForm({
                     ดูตัวอย่าง →
                   </button>
                 </div>
-                <Hint>แนบหน้าที่มีชื่อผู้ถือหุ้น (และหน้ารายการบุคคลในบ้าน ถ้ามี)</Hint>
+                <Hint>แนบหน้าที่ปรากฏชื่อผู้ถือหุ้น (และหน้ารายการบุคคลในบ้าน หากมี) · ผู้ถือหุ้นที่อยู่บ้านเดียวกันใช้ไฟล์เดียวกันได้ โดยแนบในช่องของแต่ละท่าน</Hint>
                 <UploadBox
-                  label="แนบสำเนาทะเบียนบ้าน"
+                  label="สำเนาทะเบียนบ้าน"
                   required
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   uploadedName={s.houseRegName}
                   path={s.houseRegPath}
                   previewHref={fileHref(s.houseRegPath)}
                   busy={uploading === `${s.key}:house`}
+                  missing={showMissing && !s.houseRegPath}
+                  error={uploadError?.kind === `${s.key}:house` ? uploadError.message : null}
                   onPick={(file) => pickShFile(s, "house", file)}
                   onRemove={() => removeShFile(s, "house")}
                 />
@@ -1161,36 +1412,54 @@ export default function OnboardForm({
           <p className={`text-[13px] font-medium ${percentOk ? "text-emerald-600" : "text-neutral-500"}`}>
             {percentOk
               ? "✓ สัดส่วนหุ้นรวม 100% ถูกต้อง"
-              : `สัดส่วนหุ้นรวม ${percentSum.toFixed(2).replace(/\.?0+$/, "")}% — ต้องรวมเป็น 100%`}
+              : `สัดส่วนหุ้นรวม ${percentSum.toFixed(2).replace(/\.?0+$/, "")}% — ต้องเท่ากับ 100%`}
           </p>
         </section>
         </div>
 
-        <div className={step === 3 ? "" : "hidden"}>
+        <div id="onboard-step-3" className={step === 3 ? "" : "hidden"}>
         <section className="card space-y-3">
           <SectionTitle step="4" done={secDone[3]}>ส่วนที่ 4 — ผู้ติดต่อและลายมือชื่อ</SectionTitle>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="ชื่อ–นามสกุล ผู้ติดต่อ" required value={f.contact_name} onChange={(v) => set("contact_name", v)} hint="คนที่เราประสานงานได้จริง" />
-            <Field label="โทรศัพท์" required value={f.contact_phone} onChange={(v) => set("contact_phone", v)} />
-            <Field label="อีเมล" required value={f.contact_email} onChange={(v) => set("contact_email", v)} />
+            <Field label="ชื่อ–นามสกุลผู้ติดต่อ" required missing={showMissing && !f.contact_name.trim()} value={f.contact_name} onChange={(v) => set("contact_name", v)} hint="ผู้ที่สามารถติดต่อประสานงานได้" />
+            <Field label="โทรศัพท์" required missing={showMissing && !f.contact_phone.trim()} inputMode="tel" value={f.contact_phone} onChange={(v) => set("contact_phone", v)} />
+            <Field label="อีเมล" required missing={showMissing && !emailOk(f.contact_email)} inputMode="email" value={f.contact_email} onChange={(v) => set("contact_email", v)} />
           </div>
-          <div>
-            <span className="mb-1 block text-sm font-medium text-neutral-700">ลายมือชื่อยืนยัน <span className="text-red-500">*</span></span>
+          <div
+            data-missing={signatureMissing ? "true" : undefined}
+            className={`rounded-xl border p-3 ${
+              signatureMissing ? "border-red-300 bg-red-50/50" : "border-neutral-200"
+            }`}
+          >
+            <span className={`mb-1 block text-sm font-medium ${signatureMissing ? "text-red-700" : "text-neutral-700"}`}>
+              ลายมือชื่อผู้ลงนาม <span className="text-red-500">*</span>
+            </span>
             <Hint>
-              กรุณาลงลายมือชื่อในกรอบโดยใช้นิ้วหรือเมาส์ · ผู้ลงนามคือ “{f.contact_name || "ผู้ติดต่อที่กรอกด้านบน"}”
+              ลงลายมือชื่อในกรอบด้วยนิ้วหรือเมาส์ · ไม่ต้องเตรียมไฟล์ลายเซ็น · ผู้ลงนาม: “{f.contact_name || "ผู้ติดต่อที่กรอกด้านบน"}”
             </Hint>
             {initial?.signature_path && !signatureDataUrl && (
-              <p className="mt-1 text-[13px] text-emerald-700">✓ มีลายเซ็นที่บันทึกไว้แล้ว (วาดใหม่ได้หากต้องการแก้ไข)</p>
+              <p className="mt-1 text-[13px] text-emerald-700">✓ มีลายมือชื่อที่บันทึกไว้แล้ว (วาดใหม่ได้หากต้องการแก้ไข)</p>
             )}
             <SignaturePad onChange={setSignatureDataUrl} />
+            {signatureMissing && (
+              <p className="mt-2 text-[13px] font-medium text-red-600">กรุณาลงลายมือชื่อก่อนดำเนินการต่อ</p>
+            )}
           </div>
-          <label className="flex items-start gap-2 text-sm">
+          <label
+            data-missing={consentMissing ? "true" : undefined}
+            className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${
+              consentMissing ? "border-red-300 bg-red-50/50 text-red-700" : "border-neutral-200"
+            }`}
+          >
             <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>
-              ข้าพเจ้ายินยอมให้เก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลเพื่อการให้บริการทางบัญชีและภาษี
+              ข้าพเจ้ายินยอมให้เก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของข้าพเจ้าเพื่อการให้บริการด้านบัญชีและภาษี
               ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 <span className="text-red-500">*</span>
             </span>
           </label>
+          {consentMissing && (
+            <p className="-mt-1 text-[13px] font-medium text-red-600">กรุณายืนยันความยินยอม (PDPA)</p>
+          )}
           <label className="block">
             <span className="label">
               หมายเหตุเพิ่มเติม <span className="text-neutral-500">(ไม่บังคับ)</span>
@@ -1200,11 +1469,11 @@ export default function OnboardForm({
         </section>
         </div>
 
-        <div className={step === 4 ? "" : "hidden"}>
+        <div id="onboard-step-4" className={step === 4 ? "" : "hidden"}>
           <section className="card space-y-4">
             <SectionTitle step="✓" done>ตรวจสอบข้อมูลก่อนส่ง</SectionTitle>
             <p className="text-[13px] leading-relaxed text-neutral-600">
-              ตรวจสอบความถูกต้องอีกครั้ง — กด “แก้ไข” เพื่อกลับไปแก้ในขั้นที่ต้องการ
+              โปรดตรวจสอบความถูกต้องอีกครั้ง หากต้องการแก้ไข ให้เลือก “แก้ไข” ในหัวข้อนั้น
             </p>
 
             <ReviewRow
@@ -1216,8 +1485,8 @@ export default function OnboardForm({
               title="ที่ตั้งและเอกสารบริษัท"
               onEdit={() => goToStep(1)}
               lines={[
-                companyHouse.name ? `ทะเบียนบ้าน: ${companyHouse.name}` : "ยังไม่แนบทะเบียนบ้าน",
-                companyMap.name ? `แผนที่: ${companyMap.name}` : "ยังไม่แนบแผนที่",
+                companyHouse.name ? `สำเนาทะเบียนบ้าน: ${companyHouse.name}` : "ยังไม่แนบสำเนาทะเบียนบ้าน",
+                companyMap.name ? `ภาพหน้าจอแผนที่: ${companyMap.name}` : "ยังไม่แนบภาพหน้าจอแผนที่",
                 mapDesc,
               ].filter(Boolean)}
             />
@@ -1226,11 +1495,11 @@ export default function OnboardForm({
               onEdit={() => goToStep(2)}
               lines={shs.map(
                 (s) =>
-                  `${s.name || "—"} · ${s.percent || "—"}%${s.isDirector ? " · กรรมการ" : ""}`
+                  `${s.name || "—"} · ${s.percent || "—"}%${s.isDirector ? " · กรรมการ" : ""} · เอกสาร ${shDocCount(s)}/3 ไฟล์`
               )}
             />
             <ReviewRow
-              title="ผู้ติดต่อและลายเซ็น"
+              title="ผู้ติดต่อและลายมือชื่อ"
               onEdit={() => goToStep(3)}
               lines={[
                 f.contact_name,
@@ -1239,67 +1508,41 @@ export default function OnboardForm({
                 signatureDataUrl || initial?.signature_path
                   ? "ลงลายมือชื่อแล้ว"
                   : "ยังไม่ได้ลงลายมือชื่อ",
-                consent ? "ยินยอม PDPA แล้ว" : "ยังไม่ยืนยันความยินยอม",
+                consent ? "ยืนยันความยินยอมแล้ว" : "ยังไม่ยืนยันความยินยอม",
               ].filter(Boolean)}
             />
 
             <div className="rounded-lg border border-neutral-200 p-3">
-              <h3 className="text-sm font-semibold text-neutral-800">เอกสารแนบ</h3>
-              <ul className="mt-1.5 space-y-1 text-[13px] leading-relaxed">
-                {companyHouse.path && (
-                  <li>
-                    <a
-                      href={fileHref(companyHouse.path)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-700 hover:underline"
-                    >
-                      ทะเบียนบ้าน (ที่ตั้งบริษัท)
-                    </a>
-                  </li>
-                )}
-                {companyMap.path && (
-                  <li>
-                    <a
-                      href={fileHref(companyMap.path)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-700 hover:underline"
-                    >
-                      ภาพแผนที่ Google Maps
-                    </a>
-                  </li>
-                )}
-                {shs
-                  .flatMap((s) => {
-                    const who = s.name || "ผู้ถือหุ้น";
-                    const docs: { label: string; path: string }[] = [];
-                    if (s.idCardFrontPath)
-                      docs.push({ label: `บัตรประชาชนด้านหน้า — ${who}`, path: s.idCardFrontPath });
-                    if (s.idCardBackPath)
-                      docs.push({ label: `บัตรประชาชนด้านหลัง — ${who}`, path: s.idCardBackPath });
-                    if (s.houseRegPath)
-                      docs.push({ label: `ทะเบียนบ้าน — ${who}`, path: s.houseRegPath });
-                    return docs;
-                  })
-                  .map((doc) => (
-                    <li key={doc.path}>
-                      <a
-                        href={fileHref(doc.path)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-700 hover:underline"
-                      >
-                        {doc.label}
-                      </a>
-                    </li>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-neutral-800">เอกสารแนบ</h3>
+                <span
+                  className={`text-[11px] font-medium ${
+                    docComplete ? "text-emerald-600" : "text-amber-700"
+                  }`}
+                >
+                  {docComplete
+                    ? `แนบแล้ว ${docDone}/${docTotal} ไฟล์`
+                    : `แนบแล้ว ${docDone}/${docTotal} ไฟล์ · ขาดอีก ${docTotal - docDone} ไฟล์`}
+                </span>
+              </div>
+              {reviewDocs.length ? (
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {reviewDocs.map((doc, index) => (
+                    <DocTile key={`${doc.path}-${index}`} label={doc.label} path={doc.path} href={fileHref(doc.path)} />
                   ))}
-                {!companyHouse.path &&
-                  !companyMap.path &&
-                  !shs.some((s) => s.idCardFrontPath || s.idCardBackPath || s.houseRegPath) && (
-                    <li className="text-neutral-500">ยังไม่มีเอกสารแนบ</li>
-                  )}
-              </ul>
+                </div>
+              ) : (
+                <p className="mt-2 text-[13px] text-neutral-500">ยังไม่มีเอกสารแนบ</p>
+              )}
+              {!docComplete && (
+                <button
+                  type="button"
+                  onClick={() => goToStep(!companyHouse.path || !companyMap.path ? 1 : 2)}
+                  className="mt-2 text-[13px] font-medium text-blue-700 hover:underline"
+                >
+                  ไปแนบเอกสารที่ยังขาด →
+                </button>
+              )}
             </div>
 
             <div
@@ -1307,15 +1550,17 @@ export default function OnboardForm({
                 allDone ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
               }`}
             >
-              {allDone
-                ? "✓ ข้อมูลครบถ้วน พร้อมส่ง"
-                : "ยังมีข้อมูลไม่ครบ — กรุณาตรวจสอบขั้นตอนที่ทำเครื่องหมายไว้"}
+              {allDone && docComplete
+                ? "✓ ข้อมูลและเอกสารครบถ้วน พร้อมส่ง"
+                : `ยังไม่ครบถ้วน — ข้อมูล ${dataDone}/${dataTotal} · เอกสาร ${docDone}/${docTotal} ไฟล์`}
             </div>
           </section>
         </div>
 
         {error && (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
+          <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
+            {error}
+          </p>
         )}
 
         <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-neutral-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
@@ -1331,8 +1576,11 @@ export default function OnboardForm({
             <span className="text-[13px] font-medium text-neutral-600">
               ขั้นที่ {step + 1}/{WIZARD_STEPS.length}
             </span>
+            <span className="text-[10px] text-neutral-400 sm:hidden">
+              เอกสาร {docDone}/{docTotal}
+            </span>
             <span className="hidden text-[10px] text-neutral-400 sm:block">
-              บันทึกร่างอัตโนมัติ
+              เอกสาร {docDone}/{docTotal} · บันทึกร่างอัตโนมัติ
             </span>
           </div>
           {step < WIZARD_STEPS.length - 1 ? (
@@ -1350,6 +1598,7 @@ export default function OnboardForm({
               className="btn-primary flex-1 py-3 text-base sm:flex-none sm:py-2 sm:text-sm"
               onClick={submit}
               disabled={busy || Boolean(uploading) || !allDone}
+              title={!allDone ? "กรุณากรอกข้อมูลและแนบเอกสารให้ครบก่อนส่ง" : ""}
             >
               {busy ? "กำลังส่งแบบฟอร์ม…" : "ส่งแบบฟอร์ม"}
             </button>

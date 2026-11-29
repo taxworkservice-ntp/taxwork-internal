@@ -26,7 +26,7 @@ export async function GET(
 ) {
   const { token } = await params;
   const rl = rateLimit(clientKey(request.headers, "onboard-file"), 300, 60_000);
-  if (!rl.ok) return NextResponse.json({ error: "คำขอบ่อยเกินไป" }, { status: 429 });
+  if (!rl.ok) return NextResponse.json({ error: "คำขอบ่อยเกินไป กรุณาลองใหม่อีกครั้ง" }, { status: 429 });
 
   const found = await loadIntakeByToken(token);
   if (!found || intakeStatus(found.link) !== "open") {
@@ -64,7 +64,7 @@ export async function DELETE(
 ) {
   const { token } = await params;
   const rl = rateLimit(clientKey(request.headers, "onboard-file-delete"), 60, 60_000);
-  if (!rl.ok) return NextResponse.json({ error: "คำขอบ่อยเกินไป" }, { status: 429 });
+  if (!rl.ok) return NextResponse.json({ error: "คำขอบ่อยเกินไป กรุณาลองใหม่อีกครั้ง" }, { status: 429 });
 
   const found = await loadIntakeByToken(token);
   if (!found || intakeStatus(found.link) !== "open") {
@@ -75,7 +75,7 @@ export async function DELETE(
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "invalid body" }, { status: 400 });
+    return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง" }, { status: 400 });
   }
 
   const path = String(body.path ?? "");
@@ -86,7 +86,7 @@ export async function DELETE(
   try {
     await r2.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: path }));
   } catch {
-    return NextResponse.json({ error: "ลบไฟล์ไม่สำเร็จ" }, { status: 502 });
+    return NextResponse.json({ error: "ลบไฟล์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });

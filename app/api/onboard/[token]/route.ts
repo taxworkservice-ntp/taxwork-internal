@@ -48,19 +48,19 @@ export async function POST(
 ) {
   const { token } = await params;
   const rl = rateLimit(clientKey(request.headers, "onboard-submit"), 10, 60_000);
-  if (!rl.ok) return json("ส่งบ่อยเกินไป กรุณาลองใหม่", 429);
+  if (!rl.ok) return json("ส่งบ่อยเกินไป กรุณาลองใหม่อีกครั้ง", 429);
 
   const found = await loadIntakeByToken(token);
   if (!found || intakeStatus(found.link) !== "open") return json("ลิงก์ไม่ถูกต้องหรือหมดอายุ", 403);
   // One-shot: the prospect cannot edit after sending. Any existing submission
   // locks the link for them (staff can still transcribe via review actions).
-  if (found.submission) return json("คำขอของท่านถูกส่งแล้ว กรุณาติดต่อเจ้าหน้าที่หากต้องแก้ไข", 409);
+  if (found.submission) return json("คำขอของท่านถูกส่งแล้ว กรุณาติดต่อเจ้าหน้าที่หากต้องการแก้ไข", 409);
 
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return json("invalid body", 400);
+    return json("ข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง", 400);
   }
 
   // --- required core ---
@@ -79,21 +79,21 @@ export async function POST(
   if (!nameTh) return json("กรุณากรอกชื่อบริษัท (ภาษาไทย)", 400);
   if (!clean(body.name_en)) return json("กรุณากรอกชื่อบริษัท (ภาษาอังกฤษ)", 400);
   if (!isEmail(companyEmail)) return json("กรุณากรอกอีเมลบริษัทให้ถูกต้อง", 400);
-  if (!companyPhone) return json("กรุณากรอกโทรศัพท์บริษัท", 400);
+  if (!companyPhone) return json("กรุณากรอกหมายเลขโทรศัพท์ของบริษัท", 400);
   if (!isValidIntakePath(companyHouse, found.link.id))
     return json("กรุณาแนบสำเนาทะเบียนบ้านของที่ตั้งบริษัท", 400);
   if (!isValidIntakePath(companyMap, found.link.id))
-    return json("กรุณาแนบภาพแผนที่แสดงที่ตั้งบริษัท", 400);
+    return json("กรุณาแนบภาพหน้าจอแผนที่แสดงที่ตั้งบริษัท", 400);
   if (!contactName || !contactPhone || !isEmail(contactEmail))
     return json("กรุณากรอกข้อมูลผู้ติดต่อให้ครบถ้วน", 400);
   if (!signerName) return json("กรุณากรอกชื่อ–นามสกุลผู้ลงนาม", 400);
-  if (!isValidIntakePath(signaturePath, found.link.id)) return json("กรุณาลงนามยืนยันข้อมูล", 400);
+  if (!isValidIntakePath(signaturePath, found.link.id)) return json("กรุณาลงลายมือชื่อยืนยันข้อมูล", 400);
   if (body.consent !== true) return json("กรุณายินยอมให้เก็บและใช้ข้อมูล", 400);
 
   // --- shareholders (>= 2, percents must total 100) ---
   const rawSh = Array.isArray(body.shareholders) ? body.shareholders : [];
   if (rawSh.length < INTAKE_MIN_SHAREHOLDERS || rawSh.length > INTAKE_MAX_SHAREHOLDERS)
-    return json(`กรุณากรอกข้อมูลผู้ถือหุ้นอย่างน้อย ${INTAKE_MIN_SHAREHOLDERS} ราย`, 400);
+    return json(`กรุณาระบุข้อมูลผู้ถือหุ้นอย่างน้อย ${INTAKE_MIN_SHAREHOLDERS} ท่าน`, 400);
 
   function parsePercent(v: unknown): number | null {
     const s = String(v ?? "").trim().replace(/%/g, "");
@@ -115,7 +115,7 @@ export async function POST(
     const houseRegPath = clean(s.houseRegPath, 400);
     const pct = parsePercent(s.percent);
     if (!name || !phone || !isEmail(email))
-      return json("ข้อมูลผู้ถือหุ้นไม่ครบ (ชื่อ/โทร/อีเมล)", 400);
+      return json("ข้อมูลผู้ถือหุ้นไม่ครบถ้วน (ชื่อ หมายเลขโทรศัพท์ อีเมล)", 400);
     if (pct == null || Number.isNaN(pct))
       return json(`กรุณาระบุสัดส่วนหุ้นของ "${name}" เป็นตัวเลข 0–100`, 400);
     // Front + back + house registration required on new submits; a legacy
@@ -128,7 +128,7 @@ export async function POST(
       isValidIntakePath(idCardLegacy, found.link.id);
     const houseRegOk = isValidIntakePath(houseRegPath, found.link.id);
     if (!frontOk || !backOk)
-      return json(`ผู้ถือหุ้น "${name}" ยังแนบบัตรประชาชนด้านหน้าและด้านหลังไม่ครบ`, 400);
+      return json(`ผู้ถือหุ้น "${name}" ยังแนบบัตรประจำตัวประชาชนด้านหน้าและด้านหลังไม่ครบ`, 400);
     if (!houseRegOk)
       return json(`ผู้ถือหุ้น "${name}" ยังแนบสำเนาทะเบียนบ้านไม่ครบ`, 400);
     percentSum += pct;
@@ -202,7 +202,7 @@ export async function POST(
     id = inserted[0].id;
   } catch (error) {
     console.error("intake submit failed:", error);
-    return json("บันทึกไม่สำเร็จ กรุณาลองใหม่", 500);
+    return json("บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", 500);
   }
 
   // Best-effort staff notification (email + LINE) via the single choke point.

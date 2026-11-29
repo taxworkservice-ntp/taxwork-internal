@@ -35,7 +35,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const rl = rateLimit(clientKey(request.headers, "onboard-upload"), 60, 60_000);
-  if (!rl.ok) return NextResponse.json({ error: "อัปโหลดบ่อยเกินไป" }, { status: 429 });
+  if (!rl.ok) return NextResponse.json({ error: "อัปโหลดบ่อยเกินไป กรุณาลองใหม่อีกครั้ง" }, { status: 429 });
 
   const found = await loadIntakeByToken(token);
   if (!found || intakeStatus(found.link) !== "open") {
@@ -46,7 +46,7 @@ export async function POST(
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: "invalid body" }, { status: 400 });
+    return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง" }, { status: 400 });
   }
 
   const kind = String(body.kind ?? "");
@@ -54,15 +54,28 @@ export async function POST(
   const contentType = String(body.contentType ?? "");
   const size = Number(body.size ?? 0);
 
-  if (!KINDS.has(kind)) return NextResponse.json({ error: "ไม่รู้จักชนิดไฟล์" }, { status: 400 });
+  if (!KINDS.has(kind)) return NextResponse.json({ error: "ไม่รองรับชนิดไฟล์นี้" }, { status: 400 });
   if (!INTAKE_ALLOWED_MIME.includes(contentType)) {
-    return NextResponse.json({ error: "ชนิดไฟล์ไม่รองรับ (JPG/PNG/WebP/PDF)" }, { status: 400 });
+    return NextResponse.json({ error: "รองรับเฉพาะไฟล์ JPG, PNG, WebP และ PDF" }, { status: 400 });
+  }
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const extForType: Record<string, string[]> = {
+    "application/pdf": ["pdf"],
+    "image/png": ["png"],
+    "image/webp": ["webp"],
+    "image/jpeg": ["jpg", "jpeg", "jpe"],
+  };
+  if (ext && !extForType[contentType]?.includes(ext)) {
+    return NextResponse.json(
+      { error: "นามสกุลไฟล์ไม่ตรงกับชนิดไฟล์ (JPG, PNG, WebP หรือ PDF)" },
+      { status: 400 }
+    );
   }
   if ((kind === "company_map" || kind === "signature") && contentType === "application/pdf") {
-    return NextResponse.json({ error: "ไฟล์นี้ต้องเป็นรูปภาพ (JPG/PNG/WebP)" }, { status: 400 });
+    return NextResponse.json({ error: "ไฟล์นี้ต้องเป็นรูปภาพ (JPG, PNG หรือ WebP)" }, { status: 400 });
   }
   if (!(size > 0) || size > INTAKE_MAX_FILE_BYTES) {
-    return NextResponse.json({ error: "ไฟล์ใหญ่เกินไป (สูงสุด 10 MB)" }, { status: 400 });
+    return NextResponse.json({ error: "ไฟล์มีขนาดเกิน 10 MB" }, { status: 400 });
   }
 
   const key = `${intakePathPrefix(found.link.id)}${kind}-${generatePublicId(8)}-${safeFileName(

@@ -128,10 +128,10 @@ export default function EvidenceSheet({ data }: { data: EvidenceData }) {
             <thead>
               <tr>
                 <th>ชื่อ–นามสกุล</th>
-                <th>เลขบัตร ปชช.</th>
-                <th>สัดส่วน</th>
+                <th>เลขบัตรประชาชน</th>
+                <th>สัดส่วนหุ้น</th>
                 <th>กรรมการ</th>
-                <th>โทร</th>
+                <th>โทรศัพท์</th>
                 <th>อีเมล</th>
               </tr>
             </thead>
@@ -164,17 +164,17 @@ export default function EvidenceSheet({ data }: { data: EvidenceData }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={data.signatureSrc}
-            alt="ลายเซ็น"
+            alt="ลายมือชื่อ"
             className="h-24 border-b border-neutral-400 object-contain"
           />
         ) : (
-          <div className="h-16 text-xs text-neutral-400">— มีลายเซ็นในระบบ —</div>
+          <div className="h-16 text-xs text-neutral-400">— มีลายมือชื่อในระบบ —</div>
         )}
         <Row label="ผู้ลงนาม" value={data.signerName} />
         <Row label="ลงนามเมื่อ" value={data.signedAt ? new Date(data.signedAt).toLocaleString("th-TH") : null} />
         <p className="pt-2 text-xs text-neutral-500">
-          ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นถูกต้อง และยินยอมให้เก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคล
-          เพื่อการให้บริการทางบัญชีและภาษี ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
+          ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นถูกต้อง และยินยอมให้เก็บรวบรวม ใช้ และเปิดเผยข้อมูลส่วนบุคคลของข้าพเจ้า
+          เพื่อการให้บริการด้านบัญชีและภาษี ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
           {data.consentAt ? ` (ยินยอมเมื่อ ${new Date(data.consentAt).toLocaleString("th-TH")})` : ""}.
         </p>
       </Section>
