@@ -116,7 +116,6 @@ export function buildIntakeSummary(sub: IntakeSubmission): string {
     `ทุนจดทะเบียน: ${money(sub.capital_registered)}`,
     `ทุนชำระแล้ว: ${money(sub.capital_paid)}`,
     `ประเภทธุรกิจ: ${valueOrDash(sub.business_desc)}`,
-    `ที่อยู่: ${addressText(sub)}`,
     `อีเมลบริษัท: ${valueOrDash(sub.company_email)}`,
     `โทรศัพท์บริษัท: ${valueOrDash(sub.company_phone)}`,
     `คำอธิบายแผนที่: ${valueOrDash(sub.company_map_desc)}`,

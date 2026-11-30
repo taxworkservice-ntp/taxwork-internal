@@ -192,7 +192,7 @@ export default function IntakeProcessing({
           </div>
         )}
         {filed && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-2 print:hidden">
             <span className="text-xs text-neutral-500">เลขทะเบียนที่ออก (กรอกหลัง DBD อนุมัติ):</span>
             <input
               className="input w-52 font-mono text-xs"
