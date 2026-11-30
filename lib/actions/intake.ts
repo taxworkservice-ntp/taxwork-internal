@@ -407,6 +407,26 @@ export async function updateIntakeSubmission(
   }
 }
 
+/** Save the staff-only internal note. Allowed at any status; never shown to the prospect. */
+export async function updateIntakeAdminNote(
+  id: string,
+  note: string
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const value = note.trim().slice(0, 5000) || null;
+    await sql`update intake_submissions set
+      admin_note=${value},
+      admin_note_updated_at=now(),
+      admin_note_updated_by=${user.email}
+      where id=${id}`;
+    return { ok: true };
+  } catch (error) {
+    console.error("updateIntakeAdminNote failed:", error);
+    return { ok: false, error: actionError(error) };
+  }
+}
+
 /** Push a test LINE message to all configured admin recipients. */
 export async function sendTestLineNotify(): Promise<ActionResult> {
   try {

@@ -3,7 +3,9 @@ import { sql } from "@/lib/db";
 import { loadIntakeSubmissionById } from "@/lib/intake";
 import { getFirmBranding } from "@/lib/branding";
 import { getIntakeFileUrl } from "@/lib/actions/intake";
-import { INTAKE_TIMELINE_NOTE, shareholderIdDocs } from "@/lib/intake-shared";
+import { INTAKE_TIMELINE_NOTE } from "@/lib/intake-shared";
+import { buildIntakeDocumentEntries } from "@/lib/intake-documents";
+import { buildIntakeSummary, intakeRef } from "@/lib/intake-summary";
 import type { EvidenceData } from "@/components/evidence-sheet";
 import IntakeProcessing from "@/components/intake-processing";
 
@@ -27,26 +29,9 @@ export default async function IntakeRecordPage({
 
   const signatureSrc = sub.signature_path ? await getIntakeFileUrl(sub.signature_path) : null;
 
-  const docSpecs: { label: string; path: string | null }[] = [
-    { label: "ทะเบียนบ้าน (ที่ตั้งบริษัท)", path: sub.company_house_path },
-    { label: "ภาพแผนที่ Google Maps", path: sub.company_map_path },
-    ...sub.shareholders.flatMap((sh, i) => {
-      const who = sh.name || `ผู้ถือหุ้น #${i + 1}`;
-      const { front, back } = shareholderIdDocs(sh);
-      const house = { label: `ทะเบียนบ้าน — ${who}`, path: sh.houseRegPath };
-      if (front && back && front !== back)
-        return [
-          { label: `บัตรประชาชนด้านหน้า — ${who}`, path: front },
-          { label: `บัตรประชาชนด้านหลัง — ${who}`, path: back },
-          house,
-        ];
-      return [{ label: `บัตรประชาชน — ${who}`, path: front || null }, house];
-    }),
-    { label: `ลายเซ็น (${sub.signer_name || "ผู้ลงนาม"})`, path: sub.signature_path },
-  ];
+  const docEntries = buildIntakeDocumentEntries(sub);
   const docs: { label: string; url?: string }[] = [];
-  for (const d of docSpecs) {
-    if (!d.path) continue;
+  for (const d of docEntries) {
     const url = await getIntakeFileUrl(d.path);
     docs.push(url ? { label: d.label, url } : { label: d.label });
   }
@@ -67,7 +52,7 @@ export default async function IntakeRecordPage({
   const evidence: EvidenceData = {
     firmName: branding.firmName,
     logoDataUri: branding.logoDataUri,
-    ref: `INT-${sub.id.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
+    ref: intakeRef(sub),
     statusLabel: STATUS_LABEL[sub.status] ?? sub.status,
     submittedAt: sub.created_at,
     nameTh: sub.name_th,
@@ -103,6 +88,8 @@ export default async function IntakeRecordPage({
     clientName = rows[0]?.name ?? null;
   }
 
+  const summary = buildIntakeSummary(sub);
+
   return (
     <IntakeProcessing
       id={sub.id}
@@ -112,6 +99,10 @@ export default async function IntakeRecordPage({
       clientName={clientName}
       linkLabel={null}
       issuedTaxId={sub.tax_id_issued}
+      copyText={summary}
+      adminNote={sub.admin_note}
+      adminNoteUpdatedBy={sub.admin_note_updated_by}
+      adminNoteUpdatedAt={sub.admin_note_updated_at}
       defaults={{
         address: addressText || "",
         vat_registered: sub.vat_registered,

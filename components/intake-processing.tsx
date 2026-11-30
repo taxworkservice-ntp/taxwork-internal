@@ -9,6 +9,7 @@ import {
   approveForFiling,
   createBookkeepingClient,
   rejectIntakeSubmission,
+  updateIntakeAdminNote,
   updateIntakeShareholderIds,
   updateIntakeSubmission,
   updateIssuedTaxId,
@@ -32,6 +33,10 @@ export default function IntakeProcessing({
   linkLabel,
   issuedTaxId,
   defaults,
+  copyText,
+  adminNote,
+  adminNoteUpdatedBy,
+  adminNoteUpdatedAt,
 }: {
   id: string;
   evidence: EvidenceData;
@@ -41,6 +46,10 @@ export default function IntakeProcessing({
   linkLabel: string | null;
   issuedTaxId: string | null;
   defaults: IntakeReviewPatch;
+  copyText: string;
+  adminNote: string | null;
+  adminNoteUpdatedBy: string | null;
+  adminNoteUpdatedAt: string | null;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"data" | "review">("data");
@@ -48,6 +57,9 @@ export default function IntakeProcessing({
   const [message, setMessage] = useState("");
   const [taxId, setTaxId] = useState(issuedTaxId ?? "");
   const [shIds, setShIds] = useState<string[]>(evidence.shareholders.map((s) => s.idNo ?? ""));
+  const [note, setNote] = useState(adminNote ?? "");
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteMessage, setNoteMessage] = useState("");
   const [r, setR] = useState<IntakeReviewPatch>({
     address: defaults.address ?? "",
     vat_registered: defaults.vat_registered ?? null,
@@ -121,6 +133,21 @@ export default function IntakeProcessing({
     if (!confirm("ปฏิเสธคำขอนี้?")) return;
     await run(() => rejectIntakeSubmission(id), "ปฏิเสธคำขอแล้ว");
   }
+  async function saveNote() {
+    setNoteBusy(true);
+    setNoteMessage("");
+    try {
+      const res = await updateIntakeAdminNote(id, note);
+      if (!res.ok) {
+        setNoteMessage(res.error);
+        return;
+      }
+      setNoteMessage("บันทึกหมายเหตุแล้ว");
+      router.refresh();
+    } finally {
+      setNoteBusy(false);
+    }
+  }
 
   const quickCopies: { label: string; value: string }[] = [
     { label: "ชื่อไทย", value: evidence.nameTh },
@@ -188,6 +215,49 @@ export default function IntakeProcessing({
           </p>
         )}
         {message && <p className="text-xs text-neutral-600">{message}</p>}
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-2">
+          <CopyButton text={copyText} label="คัดลอกข้อมูลทั้งหมด" className="btn text-xs" />
+          <a
+            href={`/api/onboarding/${id}/documents`}
+            className="btn text-xs"
+            download
+          >
+            ดาวน์โหลดเอกสารทั้งหมด (ZIP)
+          </a>
+        </div>
+      </section>
+
+      <section className="card space-y-2 print:hidden">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">หมายเหตุภายใน (สำหรับทีม)</h2>
+          <span className="text-[11px] text-neutral-400">
+            {adminNoteUpdatedBy
+              ? `แก้ไขล่าสุดโดย ${adminNoteUpdatedBy}${
+                  adminNoteUpdatedAt
+                    ? ` · ${new Date(adminNoteUpdatedAt).toLocaleString("th-TH")}`
+                    : ""
+                }`
+              : "ยังไม่มีหมายเหตุ"}
+          </span>
+        </div>
+        <textarea
+          className="input text-sm"
+          rows={3}
+          maxLength={5000}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setNoteMessage("");
+          }}
+          placeholder="เช่น ติดตามเอกสารเพิ่ม / หมายเหตุการยื่นจด / ข้อมูลที่ต้องขอจากลูกค้า"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-neutral-400">{note.length}/5000</span>
+          <button type="button" className="btn text-xs" onClick={saveNote} disabled={noteBusy}>
+            {noteBusy ? "กำลังบันทึก…" : "บันทึกหมายเหตุ"}
+          </button>
+        </div>
+        {noteMessage && <p className="text-xs text-neutral-600">{noteMessage}</p>}
       </section>
 
       <div className="flex gap-1.5 print:hidden">

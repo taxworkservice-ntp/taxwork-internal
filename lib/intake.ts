@@ -94,6 +94,10 @@ export type IntakeSubmission = {
   /** 13-digit ID issued by DBD after filing; filled manually by staff. */
   tax_id_issued: string | null;
   notes: string | null;
+  /** Staff-only internal note; never shown to the prospect. */
+  admin_note: string | null;
+  admin_note_updated_at: string | null;
+  admin_note_updated_by: string | null;
   client_id: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;
@@ -123,6 +127,10 @@ export function toSubmission(row: Record<string, unknown>): IntakeSubmission {
     reviewed_at: str(row.reviewed_at),
     consent_at: str(row.consent_at),
     signed_at: str(row.signed_at),
+    admin_note: row.admin_note == null ? null : String(row.admin_note),
+    admin_note_updated_at: str(row.admin_note_updated_at),
+    admin_note_updated_by:
+      row.admin_note_updated_by == null ? null : String(row.admin_note_updated_by),
   };
 }
 
