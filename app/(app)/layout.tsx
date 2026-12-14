@@ -4,10 +4,21 @@ import { getSession } from "@/lib/session";
 export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const session = await getSession();
-  const user = session?.user
-    ? { email: session.user.email, name: session.user.name || session.user.email }
-    : null;
+  // A failing auth lookup must not take every page down with it; the rail can
+  // render without the user block and the pages still enforce the session.
+  let user: { email: string; name: string } | null = null;
+
+  try {
+    const session = await getSession();
+    if (session?.user) {
+      user = {
+        email: session.user.email,
+        name: session.user.name || session.user.email,
+      };
+    }
+  } catch {
+    user = null;
+  }
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
