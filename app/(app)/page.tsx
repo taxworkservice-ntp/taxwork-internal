@@ -2,6 +2,8 @@ import Link from "next/link";
 import PageHeader from "@/components/page-header";
 import { listClients } from "@/lib/actions/clients";
 import { listRecentFiles, listUploaderNames } from "@/lib/actions/files";
+import { getDashboard } from "@/lib/actions/tasks";
+import { formatThaiDate } from "@/lib/format-date";
 import {
   formatFileSize,
   formatRelativeTime,
@@ -66,10 +68,11 @@ function ArrowIcon({ className = "" }: { className?: string }) {
 }
 
 export default async function HomePage() {
-  const [clients, recentFiles, uploaderNames] = await Promise.all([
+  const [clients, recentFiles, uploaderNames, dashboard] = await Promise.all([
     listClients(),
     listRecentFiles(5),
     listUploaderNames(),
+    getDashboard(),
   ]);
   const total = clients.length;
   const active = clients.filter((client) => client.status === "active").length;
@@ -102,7 +105,7 @@ export default async function HomePage() {
             <ArrowIcon className="text-neutral-300 transition-colors group-hover:text-blue-500" />
           </div>
           <div className="mt-4">
-            <h2 className="text-base font-semibold text-neutral-900">หน้าหลัก</h2>
+            <h2 className="text-base font-semibold text-neutral-900">ลูกค้า</h2>
             <p className="mt-1 text-sm leading-relaxed text-neutral-500">
               ไปที่หน้าลูกค้า · จัดการรายชื่อ ข้อมูลติดต่อ และงานที่เกี่ยวข้อง
             </p>
@@ -143,6 +146,57 @@ export default async function HomePage() {
           </Link>
         </section>
       </div>
+
+      {dashboard.overdue.length || dashboard.upcoming.length ? (
+        <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-neutral-900">งาน</h2>
+            <Link href="/tasks" className="text-sm font-medium text-blue-700 hover:underline">
+              ดูทั้งหมด
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-red-600">
+                เกินกำหนด {dashboard.overdue.length}
+              </p>
+              {dashboard.overdue.length ? (
+                <ul className="space-y-1.5">
+                  {dashboard.overdue.slice(0, 4).map((task) => (
+                    <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-neutral-800">{task.title}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-red-600">
+                        {formatThaiDate(task.due_date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-neutral-400">ไม่มีงานเกินกำหนด</p>
+              )}
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-neutral-500">
+                ครบกำหนดใน 14 วัน
+              </p>
+              {dashboard.upcoming.length ? (
+                <ul className="space-y-1.5">
+                  {dashboard.upcoming.slice(0, 4).map((task) => (
+                    <li key={task.id} className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="truncate text-neutral-800">{task.title}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-neutral-500">
+                        {formatThaiDate(task.due_date)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-neutral-400">ไม่มีงานครบกำหนดเร็ว ๆ นี้</p>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <RecentFiles items={recentItems} />
 

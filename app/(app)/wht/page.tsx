@@ -11,6 +11,7 @@ import {
   type WhtHistoryRow,
 } from "@/lib/actions/wht-history";
 import { whtExportFileName } from "@/lib/file-names";
+import { formatThaiDate } from "@/lib/format-date";
 import { downloadStoredFile } from "@/lib/download";
 import { useClientFavorites } from "@/lib/use-client-favorites";
 import EntityPicker, { type EntityItem } from "@/components/entity-picker";
@@ -281,6 +282,7 @@ export default function WhtPage() {
   }, []);
   const [signature, setSignature] = useState<string | null>(null);
   const [stamp, setStamp] = useState<string | null>(null);
+  const [stampName, setStampName] = useState<string | null>(null);
   const [sigText, setSigText] = useState("");
   const [sigFontSize, setSigFontSize] = useState(WHT_SIG_FONT_DEFAULT);
 
@@ -1046,6 +1048,11 @@ export default function WhtPage() {
                   value={values.issueDate}
                   onChange={(e) => set("issueDate", e.target.value)}
                 />
+                {values.issueDate ? (
+                  <p className="mt-1 text-xs text-neutral-500">
+                    วันที่ในเอกสาร: {formatThaiDate(values.issueDate)}
+                  </p>
+                ) : null}
                 {fieldError(errors, "issueDate") && (
                   <p className="mt-1 text-xs text-red-600">{fieldError(errors, "issueDate")}</p>
                 )}
@@ -1228,18 +1235,46 @@ export default function WhtPage() {
               </div>
               <div>
                 <label className="label" htmlFor="wht-stamp">ตราประทับ</label>
+                <label
+                  htmlFor="wht-stamp"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 bg-white px-4 py-3 text-sm text-neutral-600 transition-colors hover:border-blue-400 hover:bg-blue-50/40"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 16V4M8 8l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" />
+                  </svg>
+                  <span className="truncate">{stampName ?? "เลือกรูปตราประทับ (PNG หรือ JPG)"}</span>
+                </label>
                 <input
                   id="wht-stamp"
                   type="file"
                   accept="image/png,image/jpeg"
-                  className="text-sm"
-                  onChange={(e) => onImage(e.target.files?.[0], "stamp")}
+                  className="hidden"
+                  onChange={(e) => {
+                    setStampName(e.target.files?.[0]?.name ?? null);
+                    onImage(e.target.files?.[0], "stamp");
+                  }}
                 />
                 {stamp && (
                   <div className="mt-2 flex items-center gap-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={stamp} alt="ตัวอย่างตราประทับ" className="h-12 border border-neutral-200 bg-white object-contain" />
-                    <button type="button" className="btn !px-2 !py-1 text-xs" onClick={() => setStamp(null)}>
+                    <button
+                      type="button"
+                      className="btn !px-2 !py-1 text-xs"
+                      onClick={() => {
+                        setStamp(null);
+                        setStampName(null);
+                      }}
+                    >
                       เอาออก
                     </button>
                   </div>
