@@ -4,6 +4,8 @@ import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { createContact, listContacts } from "@/lib/actions/contacts";
 import CopyButton from "@/components/copy-button";
+import EmptyState from "@/components/empty-state";
+import PageHeader from "@/components/page-header";
 
 type Contact = {
   id: string;
@@ -137,12 +139,22 @@ export default function ContactsPage() {
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">ผู้เกี่ยวข้อง</h1>
-        <button className="btn-primary" onClick={() => setShowForm(!showForm)}>
-          {showForm ? "ยกเลิก" : "เพิ่มผู้เกี่ยวข้อง"}
-        </button>
-      </div>
+      <PageHeader
+        title="ผู้เกี่ยวข้อง"
+        subtitle="ผู้สอบบัญชีและนักบัญชีที่ทำงานร่วมกับลูกค้า"
+        meta={
+          contacts.length ? (
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">
+              {contacts.length} คน
+            </span>
+          ) : null
+        }
+        actions={
+          <button className="btn-primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? "ยกเลิก" : "เพิ่มผู้เกี่ยวข้อง"}
+          </button>
+        }
+      />
 
       {showForm && (
         <form onSubmit={add} className="card mb-4 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
@@ -210,15 +222,36 @@ export default function ContactsPage() {
         </form>
       )}
 
-      <input
-        className="input mb-4 max-w-xs"
-        placeholder="ค้นหา..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      {contacts.length ? (
+        <div className="mb-3">
+          <input
+            className="input max-w-xs"
+            placeholder="ค้นหาชื่อ บริษัท เลขภาษี..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      ) : null}
 
-      <div className="overflow-x-auto">
-      <table className="table-base w-full min-w-[760px] max-w-5xl table-fixed">
+      {!contacts.length ? (
+        <div className="card">
+          <EmptyState
+            title="ยังไม่มีผู้เกี่ยวข้อง"
+            hint="เพิ่มผู้สอบบัญชีหรือนักบัญชี แล้วผูกกับลูกค้าได้ในหน้าของแต่ละคน"
+            action={
+              <button className="btn-primary" onClick={() => setShowForm(true)}>
+                เพิ่มผู้เกี่ยวข้อง
+              </button>
+            }
+          />
+        </div>
+      ) : !sorted.length ? (
+        <div className="card">
+          <EmptyState title="ไม่พบผู้เกี่ยวข้อง" hint="ลองเปลี่ยนคำค้นหา" />
+        </div>
+      ) : (
+      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+      <table className="table-base w-full min-w-[760px] table-fixed">
         <thead>
           <tr>
             <Th label="ชื่อ" sortKey="name" sort={sort} onSort={changeSort} className="w-[25%]" />
@@ -249,16 +282,10 @@ export default function ContactsPage() {
               </tr>
             </Fragment>
           ))}
-          {!sorted.length && (
-            <tr>
-              <td colSpan={6} className="text-neutral-500">
-                ยังไม่มีผู้เกี่ยวข้อง
-              </td>
-            </tr>
-          )}
         </tbody>
       </table>
       </div>
+      )}
     </>
   );
 }

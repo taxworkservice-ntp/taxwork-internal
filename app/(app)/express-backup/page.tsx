@@ -656,9 +656,6 @@ export default function ExpressBackupPage() {
                     <td className="whitespace-nowrap">{formatBytes(r.latest_success_size)}</td>
                     <td className="whitespace-nowrap">
                       <div className="flex flex-wrap items-center gap-1">
-                        <Link href={`/express-backup/${r.client_id}`} className="btn px-2 py-1 text-xs">
-                          เปิด
-                        </Link>
                         <button
                           className="rounded bg-neutral-900 px-2 py-1 text-xs font-medium text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
                           disabled={busy !== null || !r.has_config || !r.enabled}
@@ -672,7 +669,7 @@ export default function ExpressBackupPage() {
                         </button>
                         {r.latest_success_at ? (
                           <button
-                            className="btn-primary px-2 py-1 text-xs"
+                            className="btn px-2 py-1 text-xs"
                             title={`รับข้อมูลสำรองล่าสุด (${formatThaiDateTime(r.latest_success_at)}) ไปเครื่องอื่น — กดครั้งเดียวจบ`}
                             onClick={() => openImport(r.client_id, r.client_name)}
                           >

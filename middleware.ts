@@ -11,6 +11,20 @@ function hasSessionCookie(request: NextRequest): boolean {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // A numeric password is only 10,000 guesses; cap attempts per IP so it
+  // cannot be walked in a few minutes. Better Auth itself has no lockout.
+  if (pathname.startsWith("/api/auth/sign-in")) {
+    const { ok, retryAfter } = rateLimit(clientKey(request.headers, "login"), 8, 60_000);
+    if (!ok) {
+      return new NextResponse("Too Many Requests", {
+        status: 429,
+        headers: { "Retry-After": String(retryAfter), "Cache-Control": "no-store" },
+      });
+    }
+    return NextResponse.next();
+  }
+
   if (pathname.startsWith("/api/")) return NextResponse.next();
 
   // Public, tokenized pages (report share + prospect onboarding), no session.

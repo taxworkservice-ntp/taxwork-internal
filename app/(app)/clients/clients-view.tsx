@@ -349,7 +349,6 @@ export default function ClientsView({ initialClients }: { initialClients: Client
                 <tr className="sticky top-0 z-10 bg-neutral-50">
                   <th className="w-10"></th>
                   <th>ลูกค้า</th>
-                  <th className="w-56">ติดต่อ</th>
                   <th className="w-28">สถานะ</th>
                   <th className="w-36 text-right"></th>
                 </tr>
@@ -391,31 +390,34 @@ export default function ClientsView({ initialClients }: { initialClients: Client
                             </button>
                             <ClientCodeBadge code={c.avatar_text} />
                           </div>
-                          <div className="mt-0.5 text-xs text-neutral-500">
-                            {c.tax_id ? `เลขภาษี ${c.tax_id}` : "ยังไม่มีเลขผู้เสียภาษี"}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500">
+                            <span>{c.tax_id ? `เลขภาษี ${c.tax_id}` : "ยังไม่มีเลขผู้เสียภาษี"}</span>
+                            {c.phone && (
+                              <a href={`tel:${c.phone}`} className="text-blue-600 hover:underline">
+                                {c.phone}
+                              </a>
+                            )}
+                            {c.email && (
+                              <a
+                                href={`mailto:${c.email}`}
+                                className="max-w-[18rem] truncate text-blue-600 hover:underline"
+                              >
+                                {c.email}
+                              </a>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="flex flex-col gap-0.5 text-sm">
-                        {c.phone && <a href={`tel:${c.phone}`} className="text-blue-600 hover:underline">{c.phone}</a>}
-                        {c.email && <a href={`mailto:${c.email}`} className="truncate text-blue-600 hover:underline">{c.email}</a>}
-                        {!c.phone && !c.email && <span className="text-neutral-400">—</span>}
                       </div>
                     </td>
                     <td><Badge tone={statusTone(c.status)}>{statusLabel(c.status)}</Badge></td>
                     <td className="text-right">
                       <span className="inline-flex items-center gap-1.5">
-                        <button
-                          className="btn px-2 py-1 text-xs"
-                          onClick={() => openInfo(c)}
-                          title="ดูข้อมูลสำคัญ เช่น เลขภาษี ที่อยู่ และข้อมูลเข้าระบบ"
-                        >
-                          ข้อมูล
+                        <Link className="btn px-2.5 py-1 text-xs" href={`/clients/${c.id}`}>
+                          เปิด
+                        </Link>
+                        <button className="btn px-2.5 py-1 text-xs" onClick={() => openEdit(c)}>
+                          แก้ไข
                         </button>
-                        <Link className="btn px-2 py-1 text-xs" href={`/clients/${c.id}`}>เปิด</Link>
-                        <button className="btn px-2 py-1 text-xs" onClick={() => openEdit(c)}>แก้ไข</button>
                       </span>
                     </td>
                   </tr>
@@ -468,10 +470,13 @@ export default function ClientsView({ initialClients }: { initialClients: Client
                   {c.phone && <a href={`tel:${c.phone}`} className="text-blue-600">{c.phone}</a>}
                   {c.email && <a href={`mailto:${c.email}`} className="truncate text-blue-600">{c.email}</a>}
                 </div>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  <button className="btn text-xs" onClick={() => openInfo(c)}>ข้อมูล</button>
-                  <Link className="btn text-center text-xs" href={`/clients/${c.id}`}>เปิด</Link>
-                  <button className="btn text-xs" onClick={() => openEdit(c)}>แก้ไข</button>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Link className="btn text-center text-xs" href={`/clients/${c.id}`}>
+                    เปิด
+                  </Link>
+                  <button className="btn text-xs" onClick={() => openEdit(c)}>
+                    แก้ไข
+                  </button>
                 </div>
               </div>
             ))}
